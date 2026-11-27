@@ -1,0 +1,16 @@
+{
+  "name": "Pata Bolo",
+  "short_name": "Pata Bolo",
+  "description": "India's voice address — spoken landmarks to DIGIPIN and driver guidance",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F7F9",
+  "theme_color": "#C2410C",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

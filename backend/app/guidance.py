@@ -6,20 +6,24 @@ without reusing landmarks. Supports hi/en/mr/ta and alternate-landmark rephrasin
 """
 from __future__ import annotations
 
+import hashlib
 import logging
+import time
 from typing import Optional
 
 import httpx
 
+from backend.app.circuit_breaker import get_breaker
+from backend.app.concurrency import acquire_with_timeout, upstream_semaphore
+from backend.app.config import settings
 from backend.app.geo import bearing, haversine
+from backend.app.metrics import metrics
 from backend.app.overpass import fetch_candidates
 
 logger = logging.getLogger(__name__)
 
-_OSRM_URL = (
-    "https://router.project-osrm.org/route/v1/driving/"
-    "{lng1},{lat1};{lng2},{lat2}?steps=true&geometries=geojson&overview=full"
-)
+_OSRM_CACHE: dict[str, tuple[float, dict]] = {}
+_OSRM_TTL = 600  # 10 min
 
 _TURN_PHRASES = {
     "hi": {"left": "बाएँ मुड़ें", "right": "दाएँ मुड़ें", "straight": "सीधे चलें"},
@@ -204,38 +208,66 @@ async def get_guidance(
     elements, _ = await fetch_candidates(mid_lat, mid_lng, route_span, use_fixture=use_fixture)
 
     if not use_fixture:
-        try:
-            url = _OSRM_URL.format(lat1=from_lat, lng1=from_lng, lat2=to_lat, lng2=to_lng)
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.get(url)
-                resp.raise_for_status()
-                data = resp.json()
+        cache_key = hashlib.md5(
+            f"{from_lat:.4f},{from_lng:.4f};{to_lat:.4f},{to_lng:.4f};{lang}".encode()
+        ).hexdigest()
+        now = time.time()
+        if cache_key in _OSRM_CACHE:
+            ts, cached_res = _OSRM_CACHE[cache_key]
+            if now - ts < _OSRM_TTL:
+                metrics.record_cache("osrm", True)
+                return cached_res
 
-            route = data["routes"][0]
-            distance_m = int(route["distance"])
-            geom_coords = route.get("geometry", {}).get("coordinates", [])
-            route_coords = [[c[1], c[0]] for c in geom_coords]
+        metrics.record_cache("osrm", False)
+        breaker = get_breaker("osrm")
+        if not breaker.is_open():
+            try:
+                base_osrm = settings.osrm_url.rstrip("/")
+                url = (
+                    f"{base_osrm}/route/v1/driving/"
+                    f"{from_lng},{from_lat};{to_lng},{to_lat}"
+                    "?steps=true&geometries=geojson&overview=full"
+                )
+                email = settings.contact_email or settings.nominatim_email or "patabolo@example.com"
+                async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
+                    async with httpx.AsyncClient(
+                        timeout=10.0,
+                        headers={"User-Agent": f"PataBolo/2.0 ({email})"},
+                    ) as client:
+                        resp = await client.get(url)
+                        resp.raise_for_status()
+                        data = resp.json()
 
-            raw_steps = []
-            for step in route["legs"][0]["steps"]:
-                man = step.get("maneuver", {})
-                loc = man.get("location", [to_lng, to_lat])
-                raw_steps.append({
-                    "maneuver_type": man.get("type", ""),
-                    "modifier": man.get("modifier", ""),
-                    "lat": loc[1],
-                    "lng": loc[0],
-                    "distance_m": int(step.get("distance", 0)),
-                })
+                breaker.record_success()
+                route = data["routes"][0]
+                distance_m = int(route["distance"])
+                geom_coords = route.get("geometry", {}).get("coordinates", [])
+                route_coords = [[c[1], c[0]] for c in geom_coords]
 
-            steps = annotate_steps_with_landmarks(raw_steps, elements, lang, customer_phrase)
-            return {
-                "steps": steps,
-                "distance_m": distance_m,
-                "route_coords": route_coords,
-            }
-        except Exception as exc:
-            logger.warning("OSRM failed, falling back to straight-line + landmarks: %s", exc)
+                raw_steps = []
+                for step in route["legs"][0]["steps"]:
+                    man = step.get("maneuver", {})
+                    loc = man.get("location", [to_lng, to_lat])
+                    raw_steps.append({
+                        "maneuver_type": man.get("type", ""),
+                        "modifier": man.get("modifier", ""),
+                        "lat": loc[1],
+                        "lng": loc[0],
+                        "distance_m": int(step.get("distance", 0)),
+                    })
+
+                steps = annotate_steps_with_landmarks(raw_steps, elements, lang, customer_phrase)
+                res = {
+                    "steps": steps,
+                    "distance_m": distance_m,
+                    "route_coords": route_coords,
+                }
+                _OSRM_CACHE[cache_key] = (now, res)
+                return res
+            except Exception as exc:
+                breaker.record_failure()
+                metrics.record_upstream_failure("osrm")
+                logger.warning("OSRM failed, falling back to straight-line + landmarks: %s", exc)
 
     # Fallback (or offline fixture mode): build bearing cue + intermediate landmarks along corridor
     dist = int(haversine(from_lat, from_lng, to_lat, to_lng))

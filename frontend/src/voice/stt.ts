@@ -1,13 +1,23 @@
-// STT – Web Speech API wrapper
+// STT – server IndicConformer (/api/stt) -> browser SpeechRecognition -> typed fallback
 
 import { STT_LANG, type Lang } from '../i18n/translations';
+import { api } from '../api';
+import { startAudioRecorder, type AudioRecorderHandle } from './whisper';
 
-export type STTError = 'no-speech' | 'audio-capture' | 'not-allowed' | 'network' | 'unsupported' | 'unknown';
+export type STTError =
+  | 'no-speech'
+  | 'audio-capture'
+  | 'not-allowed'
+  | 'network'
+  | 'unsupported'
+  | 'unknown';
 
 export interface STTResult {
   transcript: string;
   confidence: number;
   final: boolean;
+  ms?: number;
+  engine?: string;
 }
 
 export interface STTCallbacks {
@@ -15,19 +25,120 @@ export interface STTCallbacks {
   onError: (err: STTError, msg: string) => void;
   onStart: () => void;
   onEnd: () => void;
+  onLevel?: (level: number) => void;
+}
+
+export interface STTOptions {
+  preferServer?: boolean;
+  privateOnly?: boolean;
 }
 
 export function isSpeechRecognitionSupported(): boolean {
-  return 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
+  return (
+    typeof window !== 'undefined' &&
+    ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)
+  );
 }
 
 export class STTSession {
   private recognition: SpeechRecognition | null = null;
+  private recorder: AudioRecorderHandle | null = null;
   private active = false;
+  private mode: 'server' | 'browser' = 'browser';
 
-  constructor(private lang: Lang, private whisper: boolean) {}
+  constructor(
+    private lang: Lang,
+    private whisper: boolean,
+    private options: STTOptions = {},
+  ) {}
 
-  start(callbacks: STTCallbacks): void {
+  async start(callbacks: STTCallbacks): Promise<void> {
+    const { preferServer = false, privateOnly = false } = this.options;
+
+    if (preferServer || privateOnly) {
+      this.mode = 'server';
+      try {
+        this.active = true;
+        callbacks.onStart();
+        this.recorder = await startAudioRecorder({
+          whisper: this.whisper,
+          onLevel: callbacks.onLevel,
+          onSilenceEnd: async (wavBlob: Blob) => {
+            await this.submitToServer(wavBlob, callbacks, privateOnly);
+          },
+        });
+        return;
+      } catch (err: any) {
+        this.active = false;
+        if (err?.name === 'NotAllowedError') {
+          callbacks.onError('not-allowed', 'Microphone permission denied.');
+          return;
+        }
+        if (privateOnly) {
+          callbacks.onError('audio-capture', 'Could not capture microphone audio.');
+          return;
+        }
+        // Otherwise fall through to browser SpeechRecognition
+      }
+    }
+
+    this.startBrowserSTT(callbacks);
+  }
+
+  private async submitToServer(
+    wavBlob: Blob,
+    callbacks: STTCallbacks,
+    privateOnly: boolean,
+  ): Promise<void> {
+    this.active = false;
+    if (!wavBlob || wavBlob.size < 100) {
+      callbacks.onError('no-speech', 'No speech detected.');
+      callbacks.onEnd();
+      return;
+    }
+
+    try {
+      const serverRes = await api.stt(wavBlob, this.lang);
+      if (serverRes && serverRes.text) {
+        callbacks.onResult({
+          transcript: serverRes.text,
+          confidence: 0.9,
+          final: true,
+          ms: serverRes.ms,
+          engine: serverRes.engine,
+        });
+        callbacks.onEnd();
+        return;
+      }
+      if (serverRes && !serverRes.text) {
+        callbacks.onError('no-speech', 'No speech recognized.');
+        callbacks.onEnd();
+        return;
+      }
+    } catch {
+      // Fall through to fallback handling
+    }
+
+    if (privateOnly) {
+      callbacks.onError(
+        'unsupported',
+        'On-device speech engine unavailable right now — please type instead.',
+      );
+      callbacks.onEnd();
+      return;
+    }
+
+    // Server unavailable (503) — fall back to browser SpeechRecognition for next tap or inform user
+    if (isSpeechRecognitionSupported()) {
+      this.startBrowserSTT(callbacks);
+    } else {
+      callbacks.onError('unsupported', 'Speech recognition not available — type below.');
+      callbacks.onEnd();
+    }
+  }
+
+  private startBrowserSTT(callbacks: STTCallbacks): void {
+    this.mode = 'browser';
     if (!isSpeechRecognitionSupported()) {
       callbacks.onError('unsupported', 'Speech recognition not supported in this browser.');
       return;
@@ -52,6 +163,7 @@ export class STTSession {
         transcript: result[0].transcript,
         confidence: result[0].confidence,
         final: result.isFinal,
+        engine: 'browser',
       });
     };
 
@@ -73,6 +185,12 @@ export class STTSession {
   }
 
   stop(): void {
+    if (this.mode === 'server' && this.recorder) {
+      this.recorder.abort();
+      this.recorder = null;
+      this.active = false;
+      return;
+    }
     if (this.recognition && this.active) {
       this.recognition.stop();
       this.active = false;

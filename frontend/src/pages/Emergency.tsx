@@ -1,11 +1,15 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import {
+  PhoneCall, Share2, MessageSquare, MapPin, AlertTriangle, ArrowLeft, ExternalLink
+} from 'lucide-react';
 import { LangContext } from '../App';
 import { api } from '../api';
 
 export default function EmergencyPage() {
   const { t, lang } = useContext(LangContext);
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const initialDigipin = searchParams.get('dp') || null;
   const landmarkPhrase = searchParams.get('t') || '';
 
@@ -32,17 +36,17 @@ export default function EmergencyPage() {
   }, []);
 
   const shareText = [
-    '🆘 EMERGENCY',
+    'EMERGENCY LOCATION',
     landmarkPhrase ? `Landmark: ${landmarkPhrase}` : '',
     digipin ? `DIGIPIN: ${digipin}` : '',
     gps ? `Coords: ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}` : '',
     gps ? `https://maps.google.com/?q=${gps.lat},${gps.lng}` : '',
-    digipin ? `Driver: ${window.location.origin}/d/${encodeURIComponent(digipin)}?l=${lang}` : '',
+    digipin ? `Driver link: ${window.location.origin}/d/${encodeURIComponent(digipin)}?l=${lang}` : '',
   ].filter(Boolean).join('\n');
 
   const handleShare = () => {
     if (navigator.share) {
-      navigator.share({ title: 'Emergency Location – Pata Bolo', text: shareText }).catch(() => {
+      navigator.share({ title: 'Emergency Location - Pata Bolo', text: shareText }).catch(() => {
         window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank');
       });
     } else {
@@ -55,99 +59,125 @@ export default function EmergencyPage() {
   };
 
   return (
-    <div className="container page emergency-bg">
-      <div style={{ paddingTop: 20 }}>
-        <div className="text-center">
-          <div style={{ fontSize: 56 }}>🆘</div>
-          <h1 className="emergency-title">{t.emergencyTitle}</h1>
-        </div>
-
-        {/* Landmark phrase */}
-        {landmarkPhrase && (
-          <div className="card mt-16 text-center" style={{ borderColor: 'var(--red)' }}>
-            <p className="text-sm text-muted">Landmark</p>
-            <p style={{ fontSize: 18, fontWeight: 700 }}>{landmarkPhrase}</p>
-          </div>
-        )}
-
-        {/* Huge DIGIPIN */}
-        {digipin && (
-          <div className="card text-center mt-16" style={{ background: '#FFF1F2', borderColor: 'var(--red)' }}>
-            <p className="text-sm text-muted">{t.digipin}</p>
-            <p style={{ fontSize: 36, fontWeight: 900, letterSpacing: 5, color: 'var(--red)' }}>{digipin}</p>
-          </div>
-        )}
-
-        {/* Coordinates */}
-        {gps && (
-          <div className="card mt-16 text-center">
-            <p className="text-sm text-muted">Coordinates</p>
-            <p style={{ fontWeight: 700, fontSize: 18 }}>{gps.lat.toFixed(5)}, {gps.lng.toFixed(5)}</p>
-            <p className="text-sm text-muted">Accuracy: ±{Math.round(gps.acc)}m</p>
-            <a
-              href={`https://maps.google.com/?q=${gps.lat},${gps.lng}`}
-              target="_blank"
-              rel="noreferrer"
-              className="btn btn-secondary mt-8"
-              style={{ display: 'inline-flex', padding: '10px 16px', fontSize: 13 }}
-            >
-              🗺 Open in Maps
-            </a>
-          </div>
-        )}
-
-        {!gps && !gpsError && (
-          <div className="card mt-16 text-center">
-            <div className="spinner" style={{ margin: '0 auto' }} />
-            <p className="text-sm text-muted mt-8">Getting your GPS location...</p>
-          </div>
-        )}
-
-        {gpsError && !gps && (
-          <div className="card mt-16 text-center" style={{ borderColor: 'var(--amber)', background: '#FFFBEB' }}>
-            <p className="text-sm">⚠️ GPS unavailable. You can still call 112 or share your landmark/DIGIPIN below.</p>
-          </div>
-        )}
-
-        {/* Call 112 */}
-        <a
-          href="tel:112"
-          className="btn btn-danger btn-big w-full mt-16"
-          style={{ display: 'flex', textDecoration: 'none', minHeight: 56 }}
+    <div className="emergency-bg p-4 flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <button
+          className="btn btn-secondary"
+          onClick={() => navigate('/')}
+          aria-label="Back to home"
+          style={{ minHeight: 44, padding: '8px 12px' }}
         >
-          📞 {t.call112}
-        </a>
-
-        {/* Share */}
-        <button className="btn btn-primary btn-big w-full mt-16" style={{ minHeight: 56 }} onClick={handleShare}>
-          📤 {t.shareLocation}
+          <ArrowLeft size={18} aria-hidden="true" />
+          Back
         </button>
+        <div className="flex items-center gap-2" style={{ color: 'var(--red)', fontWeight: 700 }}>
+          <AlertTriangle size={20} strokeWidth={1.75} aria-hidden="true" />
+          <span>{t.emergencyTitle}</span>
+        </div>
+        <div style={{ width: 64 }} />
+      </div>
 
-        {/* WhatsApp */}
+      {/* Primary Call 112 button */}
+      <a
+        href="tel:112"
+        className="btn w-full"
+        style={{
+          background: 'var(--red)',
+          color: '#FFFFFF',
+          minHeight: 60,
+          fontSize: 'var(--text-lg)',
+          textDecoration: 'none',
+        }}
+      >
+        <PhoneCall size={22} strokeWidth={1.75} aria-hidden="true" />
+        {t.call112}
+      </a>
+
+      {/* Huge DIGIPIN */}
+      {digipin && (
+        <div className="card text-center" style={{ borderColor: 'var(--red)' }}>
+          <p className="text-xs text-muted">{t.digipin}</p>
+          <p
+            className="font-mono font-bold mt-2"
+            style={{
+              fontSize: 36,
+              letterSpacing: 5,
+              color: 'var(--red)',
+            }}
+          >
+            {digipin}
+          </p>
+        </div>
+      )}
+
+      {/* Landmark phrase */}
+      {landmarkPhrase && (
+        <div className="card text-center">
+          <p className="text-xs text-muted">Landmark</p>
+          <p className="font-semibold mt-1" style={{ fontSize: 18 }}>{landmarkPhrase}</p>
+        </div>
+      )}
+
+      {/* Coordinates */}
+      {gps && (
+        <div className="card text-center">
+          <p className="text-xs text-muted">Coordinates</p>
+          <p className="font-mono font-bold mt-1" style={{ fontSize: 18 }}>
+            {gps.lat.toFixed(5)}, {gps.lng.toFixed(5)}
+          </p>
+          <p className="text-xs text-muted mt-1">Accuracy: +/- {Math.round(gps.acc)} m</p>
+          <a
+            href={`https://maps.google.com/?q=${gps.lat},${gps.lng}`}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-secondary mt-3"
+          >
+            <ExternalLink size={16} aria-hidden="true" />
+            Open in Maps
+          </a>
+        </div>
+      )}
+
+      {!gps && !gpsError && (
+        <div className="card text-center flex flex-col items-center gap-2">
+          <div className="spinner" />
+          <p className="text-sm text-muted">Reading GPS position...</p>
+        </div>
+      )}
+
+      {gpsError && !gps && (
+        <div className="inline-notice" role="status">
+          <MapPin size={16} aria-hidden="true" />
+          <span>GPS unavailable. You can still call 112 or share your DIGIPIN or landmark below.</span>
+        </div>
+      )}
+
+      {/* Share actions */}
+      <button className="btn btn-primary w-full" onClick={handleShare}>
+        <Share2 size={18} aria-hidden="true" />
+        {t.shareLocation}
+      </button>
+
+      <div className="flex gap-2">
         <a
           href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
           target="_blank"
           rel="noreferrer"
-          className="btn btn-secondary w-full mt-16"
-          style={{ display: 'flex', textDecoration: 'none', minHeight: 48 }}
+          className="btn btn-secondary flex-1"
+          style={{ textDecoration: 'none' }}
         >
-          💬 WhatsApp
+          WhatsApp
         </a>
-
-        {/* SMS */}
-        <button className="btn btn-secondary w-full mt-16" style={{ minHeight: 48 }} onClick={handleSMS}>
-          📱 SMS
+        <button className="btn btn-secondary flex-1" onClick={handleSMS}>
+          <MessageSquare size={18} aria-hidden="true" />
+          SMS
         </button>
-
-        {/* Plain disclaimer */}
-        <div className="card mt-16" style={{ background: '#FEF9C3', borderColor: '#FDE047' }}>
-          <p className="text-sm" style={{ color: '#854D0E' }}>
-            ⚠️ <strong>{t.disclaimer}</strong> Not integrated with any official emergency system. Always call 112 directly.
-          </p>
-        </div>
-
-        <p className="text-sm text-muted text-center mt-16">{t.footer}</p>
       </div>
+
+      {/* Plain disclaimer */}
+      <p className="text-xs text-muted text-center" style={{ lineHeight: 1.6 }}>
+        {t.disclaimer} Not connected to any official dispatch service. Always call 112 directly in an emergency.
+      </p>
     </div>
   );
 }

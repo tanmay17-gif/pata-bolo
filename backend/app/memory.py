@@ -2,17 +2,27 @@
 Pata Bolo – SQLite memory for landmark aliases.
 Schema: aliases(id, alias_norm, alias_raw, lang, digipin, lat, lng, confirmations, first_seen, last_seen)
 Stores no audio and no user ID; snaps coordinates to the DIGIPIN cell center.
+
+Hardening (Stage 3):
+- PRAGMA journal_mode=WAL
+- PRAGMA busy_timeout=5000
+- PRAGMA user_version=1
+- Daily backup to /app/data/backups (keep 7)
+- Public GeoJSON export coarsened to DIGIPIN level 9 and requires >= 3 confirmations
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import shutil
 import unicodedata
+from datetime import datetime, timezone
 from pathlib import Path
 
 import aiosqlite
 
 from backend.app.config import settings
-from backend.app.digipin_util import decode_digipin
+from backend.app.digipin_util import decode_digipin, format_digipin
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +32,9 @@ async def _get_db() -> aiosqlite.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     db = await aiosqlite.connect(str(db_path))
     db.row_factory = aiosqlite.Row
+    await db.execute("PRAGMA journal_mode=WAL")
+    await db.execute("PRAGMA busy_timeout=5000")
+    await db.execute("PRAGMA user_version=1")
     await db.execute("""
         CREATE TABLE IF NOT EXISTS aliases (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,6 +67,22 @@ def _snap_to_digipin_cell(digipin: str, lat: float, lng: float) -> tuple[float, 
     except Exception:
         pass
     return lat, lng
+
+
+def _coarsen_to_level9(digipin: str, lat: float, lng: float) -> tuple[str, float, float]:
+    """
+    Coarsen a 10-char DIGIPIN to level 9 (~15 m cell) by fixing last char to '5' (center)
+    or dropping precision so exact 4 m locations are not leaked in public GeoJSON.
+    """
+    clean = digipin.replace("-", "").replace(" ", "").upper()
+    if len(clean) == 10:
+        coarsened_raw = clean[:9] + "5"
+        try:
+            clat, clng = decode_digipin(coarsened_raw)
+            return format_digipin(coarsened_raw), round(clat, 4), round(clng, 4)
+        except Exception:
+            pass
+    return digipin, round(lat, 4), round(lng, 4)
 
 
 async def upsert_alias(
@@ -126,17 +155,37 @@ async def list_aliases() -> list[dict]:
         await db.close()
 
 
-async def get_geojson() -> dict:
+async def delete_alias(alias_id: int) -> bool:
+    db = await _get_db()
+    try:
+        cur = await db.execute("DELETE FROM aliases WHERE id=?", (alias_id,))
+        await db.commit()
+        return cur.rowcount > 0
+    finally:
+        await db.close()
+
+
+async def get_geojson(min_confirmations: int = 3, coarsen: bool = True) -> dict:
+    """
+    Public GeoJSON export: returns only aliases with >= min_confirmations,
+    coarsened to DIGIPIN level 9 by default.
+    """
     aliases = await list_aliases()
     features = []
     for a in aliases:
+        if a["confirmations"] < min_confirmations:
+            continue
+        dp = a["digipin"]
+        lat, lng = a["lat"], a["lng"]
+        if coarsen:
+            dp, lat, lng = _coarsen_to_level9(dp, lat, lng)
         features.append({
             "type": "Feature",
-            "geometry": {"type": "Point", "coordinates": [a["lng"], a["lat"]]},
+            "geometry": {"type": "Point", "coordinates": [lng, lat]},
             "properties": {
                 "alias_raw": a["alias_raw"],
                 "lang": a["lang"],
-                "digipin": a["digipin"],
+                "digipin": dp,
                 "confirmations": a["confirmations"],
                 "last_seen": a["last_seen"],
             },
@@ -145,3 +194,32 @@ async def get_geojson() -> dict:
         "type": "FeatureCollection",
         "features": features,
     }
+
+
+def backup_database() -> None:
+    """Copy SQLite DB to backups dir, keeping the 7 most recent backups."""
+    db_path = Path(settings.db_path)
+    if not db_path.exists():
+        return
+    backups_dir = db_path.parent / "backups"
+    try:
+        backups_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+        dest = backups_dir / f"patabolo-{stamp}.db"
+        if not dest.exists():
+            shutil.copy2(db_path, dest)
+            logger.info("SQLite backup written: %s", dest)
+
+        # Keep latest 7
+        existing = sorted(backups_dir.glob("patabolo-*.db"))
+        for old in existing[:-7]:
+            old.unlink(missing_ok=True)
+    except Exception as exc:
+        logger.warning("SQLite backup failed: %s", exc)
+
+
+async def daily_backup_loop() -> None:
+    """Background loop that creates a daily SQLite backup."""
+    while True:
+        backup_database()
+        await asyncio.sleep(86400)

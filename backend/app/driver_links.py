@@ -21,7 +21,17 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-_KEY_FILE = Path(os.environ.get("RUNTIME_MODELS_DIR", "/app/data")).parent / "link_secret.key"
+def _default_key_file() -> Path:
+    env = os.environ.get("RUNTIME_MODELS_DIR")
+    if env:
+        return Path(env).parent / "link_secret.key"
+    docker_data = Path("/app/data")
+    if docker_data.is_dir() or os.access("/app", os.W_OK):
+        return docker_data / "link_secret.key"
+    return Path(__file__).resolve().parents[2] / "data" / "link_secret.key"
+
+
+_KEY_FILE = _default_key_file()
 _ENV_SECRET = os.environ.get("DRIVER_LINK_SECRET", "")
 _TTL_HOURS = int(os.environ.get("DRIVER_LINK_TTL_HOURS", "6"))
 

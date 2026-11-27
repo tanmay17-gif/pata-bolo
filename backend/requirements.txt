@@ -1,5 +1,6 @@
 fastapi==0.111.0
 uvicorn[standard]==0.29.0
+python-multipart==0.0.9
 httpx==0.27.0
 rapidfuzz==3.9.3
 indic-transliteration==2.3.57
@@ -10,5 +11,5 @@ aiosqlite==0.20.0
 pytest==8.2.0
 pytest-asyncio==0.23.6
 huggingface_hub==0.23.4
-# sherpa-onnx: installed at build time; not pinned here as version depends on platform
+# sherpa-onnx: installed at build time; platform-dependent wheel
 # sherpa-onnx>=1.10.0

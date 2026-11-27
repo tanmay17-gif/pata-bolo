@@ -13,3 +13,21 @@ dist/
 build/
 .venv/
 venv/
+
+# Model files — never commit these
+*.onnx
+*.bin
+*.pt
+*.safetensors
+/opt/models/
+data/models/
+data/tts_cache/
+data/backups/
+docs/model-hashes.txt
+
+# Secrets
+.env.prod
+link_secret.key
+
+# CI artifacts
+*.itpack

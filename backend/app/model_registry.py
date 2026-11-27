@@ -23,9 +23,21 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 # ── Model roots ──────────────────────────────────────────────────────────────
-_RUNTIME_MODELS = Path(os.environ.get("RUNTIME_MODELS_DIR", "/app/data/models"))
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _default_runtime_models() -> Path:
+    env = os.environ.get("RUNTIME_MODELS_DIR")
+    if env:
+        return Path(env)
+    docker_data = Path("/app/data")
+    if docker_data.is_dir() or os.access("/app", os.W_OK):
+        return docker_data / "models"
+    return _REPO_ROOT / "data" / "models"
+
+
+_RUNTIME_MODELS = _default_runtime_models()
 _BAKED_MODELS = Path(os.environ.get("BAKED_MODELS_DIR", "/opt/models"))
-_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 LANGS = ("hi", "mr", "ta", "en")
 KINDS = ("stt", "tts")
@@ -228,8 +240,9 @@ async def startup() -> None:
     )
     logger.info("ModelRegistry: %d models ready on startup", ready_count)
 
-    # Start background downloader (never blocks)
-    asyncio.create_task(_background_downloader(), name="model-downloader")
+    # Start background downloader (never blocks; skip during pytest or when disabled)
+    if not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("DISABLE_MODEL_DOWNLOAD") != "1":
+        asyncio.create_task(_background_downloader(), name="model-downloader")
 
     # Warm up Hindi STT
     stt_provider = os.environ.get("STT_PROVIDER", "auto")

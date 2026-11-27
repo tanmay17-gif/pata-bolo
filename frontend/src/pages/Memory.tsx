@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
+import { Download, MapPin, ExternalLink } from 'lucide-react';
 import { LangContext } from '../App';
 import { api } from '../api';
 import MapView from '../map';
@@ -36,71 +37,80 @@ export default function MemoryPage() {
     : { lat: 19.0760, lng: 72.8777, radius_m: 0 };
 
   return (
-    <div className="container page">
-      <div className="flex justify-between items-center" style={{ paddingTop: 16 }}>
-        <h1>{t.memoryTitle}</h1>
-        <button className="btn btn-secondary" style={{ padding: '10px 14px', fontSize: 13, minHeight: 44 }} onClick={handleExport}>
-          📥 {t.exportGeoJSON}
-        </button>
-      </div>
-
-      {loading && <div className="flex justify-center mt-16"><div className="spinner" /></div>}
-
-      {/* Map view of all remembered landmarks */}
+    <div>
       {!loading && aliases.length > 0 && (
-        <div className="mt-16">
+        <div className="map-top" aria-label="Remembered places map">
           <MapView
+            variant="hero"
             pin={center}
             constraints={[]}
             candidates={[]}
             extraPins={aliases.map(a => ({
               lat: a.lat,
               lng: a.lng,
-              label: `${a.alias_raw} (${a.confirmations}✓ · ${a.digipin})`,
+              label: `${a.alias_raw} (${a.confirmations}x · ${a.digipin})`,
             }))}
           />
         </div>
       )}
 
-      {!loading && aliases.length === 0 && (
-        <div className="card mt-16 text-center">
-          <p className="text-muted">📭 {t.memoryEmpty}</p>
-          <p className="text-sm text-muted mt-8">
-            When you confirm a location or mark arrived, it is saved here (snapped to the DIGIPIN cell) to help resolve future trips faster.
-          </p>
+      <div className="p-4 flex flex-col gap-4">
+        <div className="flex justify-between items-center gap-2">
+          <h2>{t.memoryTitle}</h2>
+          <button className="btn btn-secondary" onClick={handleExport}>
+            <Download size={16} aria-hidden="true" />
+            {t.exportGeoJSON}
+          </button>
         </div>
-      )}
 
-      <div className="flex flex-col gap-12 mt-16">
-        {aliases.map(a => (
-          <div key={a.id} className="card">
-            <div className="flex justify-between items-center">
-              <div>
-                <p style={{ fontWeight: 600 }}>{a.alias_raw}</p>
-                <p className="text-sm text-muted">{a.digipin} · {a.lang} · {a.confirmations}✓</p>
-                <p className="text-sm text-muted">{a.lat.toFixed(5)}, {a.lng.toFixed(5)}</p>
-              </div>
-              <a
-                href={`https://maps.google.com/?q=${a.lat},${a.lng}`}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-secondary"
-                style={{ padding: '8px 12px', fontSize: 12, minHeight: 40 }}
-              >
-                🗺 Map
-              </a>
-            </div>
+        {loading && (
+          <div className="flex justify-center mt-4">
+            <div className="spinner" />
           </div>
-        ))}
-      </div>
+        )}
 
-      <div className="card mt-16" style={{ background: '#F0F9FF', borderColor: '#7DD3FC' }}>
-        <p className="text-sm" style={{ color: '#0C4A6E' }}>
-          🌍 <strong>Help improve the map.</strong> Confirmed locations are snapped to the 4 m DIGIPIN cell (no personal data, no audio). Export GeoJSON to contribute to OpenStreetMap.
+        {!loading && aliases.length === 0 && (
+          <div className="card text-center">
+            <MapPin size={24} color="var(--muted)" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+            <p className="text-muted">{t.memoryEmpty}</p>
+            <p className="text-xs text-muted mt-2">
+              Enable "Help improve the map" in Settings to save confirmed pins snapped to the DIGIPIN cell.
+            </p>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-3">
+          {aliases.map(a => (
+            <div key={a.id} className="card">
+              <div className="flex justify-between items-center gap-3">
+                <div>
+                  <p className="font-semibold">{a.alias_raw}</p>
+                  <p className="text-xs text-muted font-mono mt-1">
+                    {a.digipin} · {a.lang} · {a.confirmations} confirmations
+                  </p>
+                  <p className="text-xs text-muted font-mono">
+                    {a.lat.toFixed(5)}, {a.lng.toFixed(5)}
+                  </p>
+                </div>
+                <a
+                  href={`https://maps.google.com/?q=${a.lat},${a.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-secondary"
+                  aria-label={`Open ${a.alias_raw} on Google Maps`}
+                >
+                  <ExternalLink size={16} aria-hidden="true" />
+                  Map
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <p className="text-xs text-muted" style={{ lineHeight: 1.6 }}>
+          Confirmed places are snapped to the 4 m DIGIPIN cell with no personal identifier or audio stored. Public GeoJSON exports include only landmarks confirmed 3 or more times, coarsened to DIGIPIN level 9.
         </p>
       </div>
-
-      <p className="text-sm text-muted text-center mt-16">{t.footer}</p>
     </div>
   );
 }

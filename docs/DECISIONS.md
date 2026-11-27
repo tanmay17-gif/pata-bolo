@@ -20,8 +20,8 @@ The spec requires rules to pass golden tests with LLM off. The LLM adapter is an
 **D4: digipinpy for DIGIPIN**
 Using the official `digipinpy` package (installed via PyPI `digipinpy>=1.7.0`, imported as `digipin`) rather than reimplementing. Formatted DIGIPINs (`39J-49L-L8T4`) are stripped of hyphens before decoding since `digipin.decode` expects the 10-character unhyphenated code.
 
-**D5: Web Speech API (browser-side STT/TTS)**
-No server-side STT in Phases 0–5 (`faster-whisper` remains a stretch goal). Keeps the app key-free and fast to deploy.
+**D5: Web Speech API (browser-side STT/TTS) for Phases 0–5**
+No server-side STT in original phases. Keeps the app key-free and fast to deploy. Upgraded to on-device models in Stages 1–4.
 
 **D6: Leaflet for maps**
 Plain Leaflet using free OSM tiles. Satisfies the "no keys needed" requirement.
@@ -45,7 +45,40 @@ Because `await aiosqlite.connect(...)` already starts the background worker thre
 
 ---
 
+### 2026-11-27 — Stages 1–4 (Ship-ready improvements)
+
+**D12: STT model choice — IndicConformer sherpa-onnx int8**
+Primary: `Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8` — MIT licence, publically available, no gating. int8 quantization reduces RAM and load time substantially. Fallback: `parismitaglobalsolutions/indicconformer-sherpa-onnx`, then language-specific fallbacks for hi (`ngiftsun/indicconformer-hi-int8-sherpa`) and ta (`csndhanasekar/sherpa-onnx-indicconformer-ta-int8`). All verified as non-gated and MIT-licensed (AI4Bharat base).
+
+**D13: TTS model choice — Meta MMS VITS ONNX via itantra-packs**
+`Mr66/itantra-packs` provides pre-packaged `.itpack` zip files with manifest.json, ONNX model, and tokens.txt — the most convenient packaging for sherpa-onnx. MMS (Massively Multilingual Speech) is CC-BY-NC-4.0: non-commercial only. This is stated prominently in README and THIRD_PARTY.md. For English, using `rhasspy/piper-voices` (en_US-lessac-medium, MIT).
+
+**D14: Dockerfile models stage ordered before app code**
+The `models-download` stage copies only `backend/models.json` and `scripts/download_models.py` before downloading — so changing application code doesn't invalidate the model download layer. Models are baked to `/opt/models` (read-only in image). Runtime volume at `/app/data/models` takes priority, allowing hot-patching without rebuilding.
+
+**D15: `ARG PRELOAD_MODELS=1` default**
+Default is to bake models for evaluator convenience. `PRELOAD_MODELS=0` builds a "lite" image (~200 MB) that starts immediately with browser fallbacks — useful for development and CI.
+
+**D16: In-memory rate limiting (not Redis)**
+A simple per-IP sliding-window counter in memory is sufficient for a single-container prototype. Resets on restart — acceptable for a hackathon. For production scale, replace with Redis.
+
+**D17: Design system — neutral cool palette, single accent**
+Previous UI was orange/cream with emoji. New design: `#F6F7F9` background, `#C2410C` accent (orange-red), no colour other than red for emergency. All emoji removed from DOM. Lucide icons at stroke-width 1.75 throughout. Self-hosted fonts (`@fontsource`) cover Latin, Devanagari, and Tamil without CDN dependency.
+
+**D18: Signed driver links with auto-generated key**
+HMAC-SHA256 signing prevents link forging. The key is auto-generated and stored in the data volume on first start. Users can override with `DRIVER_LINK_SECRET`. TTL default 6 hours — covers a typical delivery window.
+
+**D19: Privacy-first logging**
+Transcripts, audio, and coordinates are never logged. Access log records only method, path (not body), status code, and latency. Audio is processed in memory and immediately discarded.
+
+**D20: Browser STT/TTS always as fallback**
+Server STT/TTS (sherpa-onnx) is loaded lazily per language. The fallback chain is: server → browser speech API → typed input. This guarantees the app is always usable regardless of model availability.
+
+---
+
 ## Ambiguities resolved by simplest option
 
 - "Third deliverable" in submission: placeholder note retained in `PATA_BOLO_BUILD_SPEC.md` for team confirmation.
 - Marathi & Tamil strings: implemented with lexicon + native-script i18n templates; native speaker verification recommended before final submission.
+- MMS CC-BY-NC licence for a "non-commercial" contest prototype: included with prominent disclosure. For commercial use, replace with MIT/Apache-licensed TTS.
+- Privacy policy page (`/privacy`): placeholder route — legal review recommended before public launch.

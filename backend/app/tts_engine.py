@@ -31,7 +31,17 @@ TTS_PROVIDER = os.environ.get("TTS_PROVIDER", "auto")
 TTS_HTTP_URL = os.environ.get("TTS_HTTP_URL", "")
 TTS_HTTP_KEY = os.environ.get("TTS_HTTP_KEY", "")
 
-_CACHE_DIR = Path(os.environ.get("TTS_CACHE_DIR", "/app/data/tts_cache"))
+def _default_tts_cache() -> Path:
+    env = os.environ.get("TTS_CACHE_DIR")
+    if env:
+        return Path(env)
+    docker_data = Path("/app/data")
+    if docker_data.is_dir() or os.access("/app", os.W_OK):
+        return docker_data / "tts_cache"
+    return Path(__file__).resolve().parents[2] / "data" / "tts_cache"
+
+
+_CACHE_DIR = _default_tts_cache()
 _MAX_TEXT = 300
 
 # Pattern to detect DIGIPIN-like codes (3-3-4 or 10 chars mixed alnum)
@@ -98,6 +108,19 @@ def _get_tts_cache_path(provider: str, lang: str, text: str) -> Path:
     key = f"{provider}:{lang}:{text}"
     h = hashlib.sha256(key.encode()).hexdigest()
     return _CACHE_DIR / f"{h}.wav"
+
+
+def get_cached_tts(text: str, lang: str) -> Optional[bytes]:
+    """Return cached WAV bytes if present (bypasses concurrency semaphore)."""
+    norm = _expand_digipin(_strip_emoji(text)[:_MAX_TEXT])
+    provider_key = "sherpa" if TTS_PROVIDER in ("auto", "sherpa-mms") else TTS_PROVIDER
+    cache_path = _get_tts_cache_path(provider_key, lang, norm)
+    if cache_path.exists():
+        try:
+            return cache_path.read_bytes()
+        except Exception:
+            return None
+    return None
 
 
 def _make_silence(duration_ms: int = 300, sample_rate: int = 22050) -> bytes:

@@ -1,14 +1,16 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
 import { Mic, Car, MapPin, Settings, AlertTriangle } from 'lucide-react';
 
 import CustomerPage from './pages/Customer';
 import DriverPage from './pages/Driver';
 import MemoryPage from './pages/Memory';
 import EmergencyPage from './pages/Emergency';
+import PrivacyPage from './pages/Privacy';
 
 import { TRANSLATIONS, LANG_NAMES, type Lang } from './i18n/translations';
 import { api, type ConfigResponse } from './api';
+import { getLastTtsLatencyMs } from './voice/tts';
 
 export const LangContext = React.createContext<{
   lang: Lang;
@@ -25,31 +27,80 @@ export const ConfigContext = React.createContext<ConfigResponse>({
   lite: false,
 });
 
+export type ModelStatesMap = Record<string, Record<string, { state: string; baked: boolean }>>;
+
+export interface AppSettingsState {
+  helpImproveMap: boolean;
+  setHelpImproveMap: (v: boolean) => void;
+  demoData: boolean;
+  setDemoData: (v: boolean) => void;
+  privateSpeech: boolean;
+  setPrivateSpeech: (v: boolean) => void;
+  lastSttMs: number | null;
+  setLastSttMs: (ms: number | null) => void;
+  modelStates: ModelStatesMap | null;
+}
+
+export const SettingsContext = React.createContext<AppSettingsState>({
+  helpImproveMap: false,
+  setHelpImproveMap: () => {},
+  demoData: false,
+  setDemoData: () => {},
+  privateSpeech: false,
+  setPrivateSpeech: () => {},
+  lastSttMs: null,
+  setLastSttMs: () => {},
+  modelStates: null,
+});
+
 // ── Settings sheet ────────────────────────────────────────────────────────
-interface SettingsSheetProps {
+function SettingsSheet({
+  open,
+  onClose,
+  config,
+  lang,
+  settings,
+}: {
   open: boolean;
   onClose: () => void;
   config: ConfigResponse;
-}
-
-function SettingsSheet({ open, onClose, config }: SettingsSheetProps) {
-  const [helpMap, setHelpMap] = useState(false);
-  const [demoData, setDemoData] = useState(false);
-  const [privateSTT, setPrivateSTT] = useState(false);
-
+  lang: Lang;
+  settings: AppSettingsState;
+}) {
   if (!open) return null;
 
-  const sttStatus = config.stt === 'server' ? 'ok' : 'warn';
-  const ttsStatus = config.tts === 'browser' ? 'warn' : 'ok';
-  const mapStatus = config.demo ? 'warn' : 'ok';
+  const sttModel = settings.modelStates?.[lang]?.stt;
+  const ttsModel = settings.modelStates?.[lang]?.tts;
+  const ttsMs = getLastTtsLatencyMs();
+
+  const sttStateText =
+    sttModel?.state === 'ready'
+      ? `ok (on-device${sttModel.baked ? ', baked' : ''}${settings.lastSttMs !== null ? `, ${settings.lastSttMs} ms` : ''})`
+      : sttModel?.state === 'downloading'
+      ? 'downloading'
+      : settings.privateSpeech
+      ? 'degraded (model unavailable)'
+      : 'degraded (browser fallback)';
+
+  const sttDot =
+    sttModel?.state === 'ready'
+      ? 'ok'
+      : sttModel?.state === 'downloading'
+      ? 'warn'
+      : 'warn';
+
+  const ttsStateText =
+    config.tts !== 'browser' && ttsModel?.state === 'ready'
+      ? `ok (on-device MMS${ttsMs !== null ? `, ${ttsMs} ms` : ''})`
+      : ttsModel?.state === 'downloading'
+      ? 'downloading'
+      : 'degraded (browser TTS)';
+
+  const ttsDot = config.tts !== 'browser' && ttsModel?.state === 'ready' ? 'ok' : 'warn';
 
   return (
     <>
-      <div
-        className="sheet-overlay"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+      <div className="sheet-overlay" onClick={onClose} aria-hidden="true" />
       <div
         className="settings-sheet"
         role="dialog"
@@ -59,18 +110,19 @@ function SettingsSheet({ open, onClose, config }: SettingsSheetProps) {
         <div className="sheet-handle" />
         <h2 className="sheet-title">Settings</h2>
 
-        {/* Toggles */}
         <div>
           <div className="toggle-row">
             <div>
               <div className="toggle-label">Help improve the map</div>
-              <div className="toggle-desc">Share confirmed pins to improve OSM data (anonymous)</div>
+              <div className="toggle-desc">
+                Off by default. Saves confirmed landmarks snapped to the DIGIPIN cell.
+              </div>
             </div>
             <label className="toggle" aria-label="Help improve the map">
               <input
                 type="checkbox"
-                checked={helpMap}
-                onChange={e => setHelpMap(e.target.checked)}
+                checked={settings.helpImproveMap}
+                onChange={e => settings.setHelpImproveMap(e.target.checked)}
               />
               <div className="toggle-track" />
             </label>
@@ -84,8 +136,8 @@ function SettingsSheet({ open, onClose, config }: SettingsSheetProps) {
             <label className="toggle" aria-label="Demo data">
               <input
                 type="checkbox"
-                checked={demoData}
-                onChange={e => setDemoData(e.target.checked)}
+                checked={settings.demoData}
+                onChange={e => settings.setDemoData(e.target.checked)}
               />
               <div className="toggle-track" />
             </label>
@@ -94,62 +146,60 @@ function SettingsSheet({ open, onClose, config }: SettingsSheetProps) {
           <div className="toggle-row">
             <div>
               <div className="toggle-label">Private speech</div>
-              <div className="toggle-desc">Use only the on-device engine — never the browser's speech service</div>
+              <div className="toggle-desc">
+                Use only our on-device engine, never the browser's speech service
+              </div>
             </div>
             <label className="toggle" aria-label="Private speech">
               <input
                 type="checkbox"
-                checked={privateSTT}
-                onChange={e => setPrivateSTT(e.target.checked)}
+                checked={settings.privateSpeech}
+                onChange={e => settings.setPrivateSpeech(e.target.checked)}
               />
               <div className="toggle-track" />
             </label>
           </div>
         </div>
 
-        {/* System status */}
+        {/* System status list (plain text: ok, downloading, degraded) */}
         <div className="status-list">
           <h3 className="text-sm font-semibold text-muted mt-4 mb-2">System status</h3>
           <div className="status-item">
-            <div className={`status-dot ${sttStatus}`} />
-            <span className="status-label">Speech recognition</span>
-            <span className="status-value">
-              {config.stt === 'server' ? 'On-device IndicConformer' : 'Browser speech API'}
-            </span>
+            <div className={`status-dot ${sttDot}`} />
+            <span className="status-label">Speech engine</span>
+            <span className="status-value">{sttStateText}</span>
           </div>
           <div className="status-item">
-            <div className={`status-dot ${ttsStatus}`} />
-            <span className="status-label">Voice output</span>
-            <span className="status-value">
-              {config.tts === 'sherpa-mms' ? 'On-device MMS' : config.tts === 'http' ? 'HTTP' : 'Browser TTS'}
-            </span>
+            <div className={`status-dot ${ttsDot}`} />
+            <span className="status-label">Voice engine</span>
+            <span className="status-value">{ttsStateText}</span>
           </div>
           <div className="status-item">
             <div className={`status-dot ${config.llm ? 'ok' : 'warn'}`} />
-            <span className="status-label">Address parser</span>
+            <span className="status-label">Parser</span>
             <span className="status-value">
-              {config.llm ? `LLM (${config.llm_provider})` : 'Rule-based (offline)'}
+              {config.llm
+                ? `ok (${config.llm_provider})`
+                : 'ok (rules; set GEMINI_API_KEY in .env to enhance)'}
             </span>
           </div>
           <div className="status-item">
-            <div className={`status-dot ${mapStatus}`} />
+            <div className={`status-dot ${settings.demoData ? 'warn' : 'ok'}`} />
             <span className="status-label">Map data</span>
             <span className="status-value">
-              {config.demo ? 'Offline demo (Mumbai)' : 'OpenStreetMap live'}
+              {settings.demoData ? 'degraded (offline demo fixture)' : 'ok (OpenStreetMap)'}
             </span>
           </div>
         </div>
 
         <p className="text-xs text-muted mt-4" style={{ lineHeight: 1.6 }}>
-          No audio or location data is stored on our servers.
-          Audio is processed locally or on this device only.{' '}
-          <a href="/privacy">Privacy policy</a>
+          Audio and coordinates are processed without logging.{' '}
+          <Link to="/privacy" onClick={onClose}>
+            Privacy policy
+          </Link>
         </p>
 
-        <button
-          className="btn btn-secondary w-full mt-4"
-          onClick={onClose}
-        >
+        <button className="btn btn-secondary w-full mt-4" onClick={onClose}>
           Close
         </button>
       </div>
@@ -157,7 +207,7 @@ function SettingsSheet({ open, onClose, config }: SettingsSheetProps) {
   );
 }
 
-// ── Bottom nav ────────────────────────────────────────────────────────────
+// ── Bottom nav (3 tabs: Speak, Driver, Memory) ────────────────────────────
 function BottomNav() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -211,7 +261,6 @@ function AppHeader({
       <span className="wordmark" aria-label="Pata Bolo">Pata Bolo</span>
 
       <div className="header-actions">
-        {/* Language segmented control */}
         <div className="lang-seg" role="group" aria-label="Language">
           {langs.map(l => (
             <button
@@ -226,7 +275,6 @@ function AppHeader({
           ))}
         </div>
 
-        {/* Settings icon */}
         <button
           className="btn-icon"
           onClick={onSettings}
@@ -235,7 +283,6 @@ function AppHeader({
           <Settings aria-hidden="true" />
         </button>
 
-        {/* SOS — header only */}
         <button
           className="btn-sos"
           onClick={onSOS}
@@ -254,18 +301,20 @@ function AppShell({
   lang,
   setLang,
   config,
+  settings,
 }: {
   lang: Lang;
   setLang: (l: Lang) => void;
   config: ConfigResponse;
+  settings: AppSettingsState;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const hideHeaderOnPaths = ['/emergency'];
+  const hideHeaderOnPaths = ['/emergency', '/privacy'];
   const showHeader = !hideHeaderOnPaths.some(p => location.pathname.startsWith(p));
-  const hideNavOnPaths = ['/emergency', '/d/'];
+  const hideNavOnPaths = ['/emergency', '/d/', '/privacy'];
   const showNav = !hideNavOnPaths.some(p => location.pathname.startsWith(p));
 
   return (
@@ -286,6 +335,7 @@ function AppShell({
           <Route path="/d/:digipin" element={<DriverPage />} />
           <Route path="/memory" element={<MemoryPage />} />
           <Route path="/emergency" element={<EmergencyPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
         </Routes>
       </div>
 
@@ -295,6 +345,8 @@ function AppShell({
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         config={config}
+        lang={lang}
+        settings={settings}
       />
     </div>
   );
@@ -312,18 +364,43 @@ export default function App() {
     lite: false,
   });
 
+  const [helpImproveMap, setHelpImproveMap] = useState(false); // Default OFF
+  const [demoData, setDemoData] = useState(false);
+  const [privateSpeech, setPrivateSpeech] = useState(false);
+  const [lastSttMs, setLastSttMs] = useState<number | null>(null);
+  const [modelStates, setModelStates] = useState<ModelStatesMap | null>(null);
+
   useEffect(() => {
-    api.config().then(setConfig).catch(() => {});
+    api.config()
+      .then(cfg => {
+        setConfig(cfg);
+        if (cfg.demo) setDemoData(true);
+      })
+      .catch(() => {});
+    api.models().then(setModelStates).catch(() => {});
   }, []);
 
   const t = TRANSLATIONS[lang];
+  const appSettings: AppSettingsState = {
+    helpImproveMap,
+    setHelpImproveMap,
+    demoData,
+    setDemoData,
+    privateSpeech,
+    setPrivateSpeech,
+    lastSttMs,
+    setLastSttMs,
+    modelStates,
+  };
 
   return (
     <LangContext.Provider value={{ lang, setLang, t }}>
       <ConfigContext.Provider value={config}>
-        <BrowserRouter>
-          <AppShell lang={lang} setLang={setLang} config={config} />
-        </BrowserRouter>
+        <SettingsContext.Provider value={appSettings}>
+          <BrowserRouter>
+            <AppShell lang={lang} setLang={setLang} config={config} settings={appSettings} />
+          </BrowserRouter>
+        </SettingsContext.Provider>
       </ConfigContext.Provider>
     </LangContext.Provider>
   );

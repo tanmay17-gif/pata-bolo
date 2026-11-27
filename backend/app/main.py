@@ -4,21 +4,25 @@ Serves the React SPA from /app/static (or local frontend/dist) and mounts all AP
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.routes import health, resolve, confirm, decode, guide, arrived, memory
-from backend.app.routes import stt, tts, models as models_route
-from backend.app.middleware import SecurityHeadersMiddleware, RateLimitMiddleware, LoggingMiddleware
+from backend.app.middleware import LoggingMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware
+from backend.app.routes import arrived, confirm, decode, guide, health, memory, resolve
+from backend.app.routes import admin, models as models_route, stt, tts
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MB cap
 
 
 @asynccontextmanager
@@ -30,17 +34,20 @@ async def lifespan(application: FastAPI):
     except Exception as exc:
         logger.warning("Model registry startup failed (non-fatal): %s", exc)
 
-    # Pre-warm TTS cache for common phrases in background
     try:
-        import asyncio
-        from backend.app.tts_engine import prewarm_common_phrases, TTS_PROVIDER
+        from backend.app.tts_engine import TTS_PROVIDER, prewarm_common_phrases
         if TTS_PROVIDER != "browser":
             asyncio.create_task(prewarm_common_phrases("hi"), name="tts-prewarm")
     except Exception as exc:
         logger.warning("TTS prewarm skipped: %s", exc)
 
+    try:
+        from backend.app.memory import daily_backup_loop
+        asyncio.create_task(daily_backup_loop(), name="sqlite-backup")
+    except Exception as exc:
+        logger.warning("SQLite backup task skipped: %s", exc)
+
     yield
-    # Shutdown (nothing to clean up for now)
 
 
 app = FastAPI(
@@ -50,15 +57,49 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Restrict CORS to configured origins or local dev; same-origin works without CORS
+_cors_env = os.environ.get("CORS_ORIGINS", "")
+_cors_origins = (
+    [o.strip() for o in _cors_env.split(",") if o.strip()]
+    if _cors_env
+    else ["http://localhost:5173", "http://localhost:8000", "http://127.0.0.1:8000"]
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(LoggingMiddleware)
+
+
+@app.middleware("http")
+async def body_size_cap_middleware(request: Request, call_next):
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_BODY_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Request body too large (max 2 MB)"},
+                )
+        except ValueError:
+            pass
+    return await call_next(request)
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Never leak stack traces or internal errors to clients."""
+    logger.error("Unhandled error on %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "An unexpected error occurred. Please try again."},
+    )
+
 
 # ── API routers ──────────────────────────────────────────────────────────────
 app.include_router(health.router, prefix="/api")
@@ -71,6 +112,7 @@ app.include_router(memory.router, prefix="/api")
 app.include_router(stt.router, prefix="/api")
 app.include_router(tts.router, prefix="/api")
 app.include_router(models_route.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")
 
 # ── Static frontend (built React app) ───────────────────────────────────────
 _DOCKER_STATIC = Path("/app/static")

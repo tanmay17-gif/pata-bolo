@@ -2,12 +2,10 @@
 """
 Pata Bolo – Model downloader (build-time and runtime).
 
-Downloads STT and TTS models from Hugging Face (or mirror).
-Always exits 0. Writes MANIFEST.json with per-file success/failure.
+Downloads STT and TTS models from Hugging Face, then GitHub Release mirror
+(MODEL_MIRROR_URL), or skips with a warning. Always exits 0.
+Writes MANIFEST.json with per-file success/failure.
 On first download (sha256 unknown), computes hash and appends to docs/model-hashes.txt.
-
-Usage:
-  python scripts/download_models.py [--lang hi,mr,ta,en] [--kind stt,tts] [--target /opt/models]
 """
 from __future__ import annotations
 
@@ -16,8 +14,9 @@ import hashlib
 import json
 import logging
 import os
-import sys
+import shutil
 import time
+import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Optional
@@ -35,7 +34,7 @@ DOCS_DIR = REPO_ROOT / "docs"
 TOTAL_TIMEOUT = int(os.environ.get("DOWNLOAD_TIMEOUT", "600"))  # 10 min
 PER_FILE_TIMEOUT = int(os.environ.get("FILE_TIMEOUT", "300"))   # 5 min
 MAX_RETRIES = 3
-MIRROR_URL = os.environ.get("MODEL_MIRROR_URL", "")
+MIRROR_URL = os.environ.get("MODEL_MIRROR_URL", "").rstrip("/")
 
 
 def sha256_file(path: Path) -> str:
@@ -46,8 +45,13 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def download_hf_file(repo: str, filename: str, target: Path, revision: str = "main",
-                     is_dataset: bool = False, timeout: int = PER_FILE_TIMEOUT) -> Optional[Path]:
+def download_hf_file(
+    repo: str,
+    filename: str,
+    target: Path,
+    revision: str = "main",
+    is_dataset: bool = False,
+) -> Optional[Path]:
     """Download a single file from HuggingFace Hub with retries."""
     try:
         from huggingface_hub import hf_hub_download
@@ -55,16 +59,9 @@ def download_hf_file(repo: str, filename: str, target: Path, revision: str = "ma
         logger.warning("huggingface_hub not installed; skipping HF download")
         return None
 
-    out_path = target / filename
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-
-    if out_path.exists():
-        logger.info("Already present: %s", filename)
-        return out_path
-
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            logger.info("Downloading [attempt %d/%d]: %s from %s", attempt, MAX_RETRIES, filename, repo)
+            logger.info("HF download [attempt %d/%d]: %s from %s", attempt, MAX_RETRIES, filename, repo)
             result = hf_hub_download(
                 repo_id=repo,
                 filename=filename,
@@ -73,7 +70,6 @@ def download_hf_file(repo: str, filename: str, target: Path, revision: str = "ma
                 local_dir=str(target),
                 local_dir_use_symlinks=False,
             )
-            logger.info("OK: %s -> %s", filename, result)
             return Path(result)
         except Exception as exc:
             logger.warning("Attempt %d failed: %s", attempt, exc)
@@ -83,31 +79,34 @@ def download_hf_file(repo: str, filename: str, target: Path, revision: str = "ma
     return None
 
 
-def download_mirror_file(url: str, target: Path) -> Optional[Path]:
-    """Download from a mirror URL."""
-    try:
-        import urllib.request
-        filename = url.split("/")[-1]
-        out_path = target / filename
-        if out_path.exists():
-            return out_path
-        logger.info("Downloading from mirror: %s", url)
-        urllib.request.urlretrieve(url, str(out_path))
-        return out_path
-    except Exception as exc:
-        logger.warning("Mirror download failed: %s", exc)
-        return None
+def download_mirror_file(url: str, dest: Path) -> Optional[Path]:
+    """Download a file from a mirror URL with timeout."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            logger.info("Mirror download [attempt %d/%d]: %s", attempt, MAX_RETRIES, url)
+            with urllib.request.urlopen(url, timeout=PER_FILE_TIMEOUT) as resp:
+                with dest.open("wb") as out:
+                    shutil.copyfileobj(resp, out)
+            return dest
+        except Exception as exc:
+            logger.warning("Mirror attempt %d failed: %s", attempt, exc)
+            dest.unlink(missing_ok=True)
+            if attempt < MAX_RETRIES:
+                time.sleep(2 ** attempt)
+    return None
 
 
-def extract_itpack(pack_path: Path, target: Path, lang: str) -> bool:
+def extract_itpack(pack_path: Path, target: Path, lang: str) -> list[Path]:
     """Extract .itpack zip, read manifest.json, copy ONNX + tokens to target/lang/tts/."""
+    extracted: list[Path] = []
     try:
         with zipfile.ZipFile(pack_path, "r") as zf:
             names = zf.namelist()
             manifest_name = next((n for n in names if n.endswith("manifest.json")), None)
             if manifest_name:
                 manifest = json.loads(zf.read(manifest_name))
-                logger.info("itpack manifest: %s", manifest)
+                logger.info("itpack manifest (%s): %s", lang, manifest)
 
             out_dir = target / lang / "tts"
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -118,11 +117,10 @@ def extract_itpack(pack_path: Path, target: Path, lang: str) -> bool:
                     if not dest.exists():
                         with zf.open(name) as src, dest.open("wb") as dst:
                             dst.write(src.read())
-                        logger.info("Extracted: %s -> %s", name, dest)
-        return True
+                    extracted.append(dest)
     except Exception as exc:
         logger.warning("Failed to extract %s: %s", pack_path, exc)
-        return False
+    return extracted
 
 
 def verify_sha256(path: Path, expected: str) -> bool:
@@ -136,26 +134,48 @@ def verify_sha256(path: Path, expected: str) -> bool:
 
 
 def record_hash(lang: str, kind: str, filename: str, path: Path) -> None:
-    """Record computed sha256 to docs/model-hashes.txt."""
+    """Compute sha256 on first download, log it, and append to docs/model-hashes.txt."""
     h = sha256_file(path)
-    DOCS_DIR.mkdir(exist_ok=True)
-    hash_file = DOCS_DIR / "model-hashes.txt"
-    line = f"{lang}/{kind}/{filename}  {h}\n"
-    existing = hash_file.read_text() if hash_file.exists() else ""
-    if h not in existing:
-        with hash_file.open("a") as f:
-            f.write(line)
-        logger.info("Recorded hash: %s = %s", filename, h)
+    logger.info("SHA256 %s/%s/%s = %s", lang, kind, filename, h)
+    try:
+        DOCS_DIR.mkdir(exist_ok=True)
+        hash_file = DOCS_DIR / "model-hashes.txt"
+        line = f"{lang}/{kind}/{filename}  {h}\n"
+        existing = hash_file.read_text() if hash_file.exists() else ""
+        if line not in existing:
+            with hash_file.open("a") as f:
+                f.write(line)
+    except Exception:
+        pass
 
 
-def process_lang_kind(lang: str, kind: str, spec: dict, target: Path,
-                      manifest: dict, deadline: float) -> None:
+def _build_sources(spec: dict) -> list[dict]:
+    """Return ordered sources: configured HF sources -> optional GitHub mirror."""
+    sources = list(spec.get("sources", []))
+    mirror_base = MIRROR_URL or spec.get("mirror_url", "").rstrip("/")
+    if mirror_base:
+        sources.append({
+            "type": "mirror",
+            "base_url": mirror_base,
+            "filenames": spec.get("filenames", []),
+        })
+    return sources
+
+
+def process_lang_kind(
+    lang: str,
+    kind: str,
+    spec: dict,
+    target: Path,
+    manifest: dict,
+    deadline: float,
+) -> None:
     if time.time() > deadline:
         logger.warning("Timeout reached; skipping %s/%s", lang, kind)
         manifest[f"{lang}/{kind}"] = "timeout"
         return
 
-    sources = spec.get("sources", [])
+    sources = _build_sources(spec)
     expected_sha256 = spec.get("sha256", {})
 
     for source in sources:
@@ -168,54 +188,75 @@ def process_lang_kind(lang: str, kind: str, spec: dict, target: Path,
         remap = source.get("remap", {})
 
         success = True
-        downloaded_paths = []
-
         for filename in filenames:
-            mapped = remap.get(filename, filename)  # target path
-            out_path = target / lang / kind.lower() if kind == "stt" else target
-            out_path.mkdir(parents=True, exist_ok=True)
+            mapped = remap.get(filename, filename)
+            basename = Path(mapped).name
+            exp = expected_sha256.get(basename, "") or expected_sha256.get(filename, "")
 
-            # For TTS itpack files, download to temp then extract
             if filename.endswith(".itpack"):
-                tmp_path = target / "_tmp" / filename
-                tmp_path.parent.mkdir(parents=True, exist_ok=True)
-                dl = download_hf_file(repo, filename, tmp_path.parent,
-                                      revision=spec.get("revision", "main"),
-                                      is_dataset=is_dataset)
-                if dl and dl.exists():
-                    ok = extract_itpack(dl, target, lang)
-                    if not ok:
-                        success = False
+                tmp_dir = target / "_tmp"
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+                if src_type == "mirror":
+                    dl = download_mirror_file(
+                        f"{source['base_url']}/{Path(filename).name}",
+                        tmp_dir / Path(filename).name,
+                    )
                 else:
-                    success = False
-                continue
-
-            # STT files: download into target/lang/stt/
-            if kind == "stt":
-                dest_dir = target / mapped.rsplit("/", 1)[0] if "/" in mapped else target / lang / "stt"
-                dest_dir.mkdir(parents=True, exist_ok=True)
-                dest_file = target / mapped
-
-                if dest_file.exists():
-                    downloaded_paths.append(dest_file)
-                    continue
-
-                dl = download_hf_file(repo, filename, target,
-                                      revision=spec.get("revision", "main"),
-                                      is_dataset=is_dataset)
+                    dl = download_hf_file(
+                        repo, filename, tmp_dir,
+                        revision=spec.get("revision", "main"),
+                        is_dataset=is_dataset,
+                    )
                 if dl and dl.exists():
-                    # Verify sha256
-                    fname_key = filename.split("/")[-1]
-                    exp = expected_sha256.get(fname_key, "")
                     if exp and not verify_sha256(dl, exp):
                         dl.unlink(missing_ok=True)
                         success = False
                         continue
                     if not exp:
                         record_hash(lang, kind, filename, dl)
-                    downloaded_paths.append(dl)
+                    extracted = extract_itpack(dl, target, lang)
+                    if not extracted:
+                        success = False
                 else:
                     success = False
+                continue
+
+            # Regular file (STT model/tokens OR English Piper TTS .onnx / .json)
+            if kind == "stt":
+                # Keep inside target/<lang>/stt/<basename>
+                dest_file = target / lang / "stt" / basename
+            else:
+                dest_file = target / lang / "tts" / basename
+
+            dest_file.parent.mkdir(parents=True, exist_ok=True)
+            if dest_file.exists():
+                continue
+
+            if src_type == "mirror":
+                dl = download_mirror_file(
+                    f"{source['base_url']}/{lang}/{kind}/{basename}",
+                    dest_file,
+                )
+            else:
+                dl_tmp = target / "_hf_dl"
+                dl = download_hf_file(
+                    repo, filename, dl_tmp,
+                    revision=spec.get("revision", "main"),
+                    is_dataset=is_dataset,
+                )
+                if dl and dl.exists():
+                    shutil.copy2(dl, dest_file)
+                    dl = dest_file
+
+            if dl and dest_file.exists():
+                if exp and not verify_sha256(dest_file, exp):
+                    dest_file.unlink(missing_ok=True)
+                    success = False
+                    continue
+                if not exp:
+                    record_hash(lang, kind, basename, dest_file)
+            else:
+                success = False
 
         if success:
             manifest[f"{lang}/{kind}"] = "ok"
@@ -231,12 +272,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Download Pata Bolo models")
     parser.add_argument("--lang", default="hi,mr,ta,en", help="Comma-separated languages")
     parser.add_argument("--kind", default="stt,tts", help="Comma-separated kinds")
-    parser.add_argument("--target", default=os.environ.get("MODELS_DIR", "/opt/models"),
-                        help="Target directory")
+    parser.add_argument(
+        "--target",
+        default=os.environ.get("MODELS_DIR", "/opt/models"),
+        help="Target directory",
+    )
     args = parser.parse_args()
 
-    langs = [l.strip() for l in args.lang.split(",")]
-    kinds = [k.strip() for k in args.kind.split(",")]
+    langs = [l.strip() for l in args.lang.split(",") if l.strip()]
+    kinds = [k.strip() for k in args.kind.split(",") if k.strip()]
     target = Path(args.target)
     target.mkdir(parents=True, exist_ok=True)
 
@@ -251,12 +295,10 @@ def main() -> None:
         for kind in kinds:
             kind_cfg = lang_cfg.get(kind)
             if not kind_cfg:
-                logger.info("No config for %s/%s", lang, kind)
                 manifest[f"{lang}/{kind}"] = "no_config"
                 continue
             process_lang_kind(lang, kind, kind_cfg, target, manifest, deadline)
 
-    # Write MANIFEST.json
     manifest_path = target / "MANIFEST.json"
     with manifest_path.open("w") as f:
         json.dump(manifest, f, indent=2)
@@ -268,13 +310,9 @@ def main() -> None:
     print("\n" + "=" * 60)
     print(f"Model download summary: {ok}/{total} OK, {failed} failed")
     for key, val in manifest.items():
-        status = "✓" if val == "ok" else ("✗" if val == "failed" else "·")
-        print(f"  {status} {key}: {val}")
+        status = "OK" if val == "ok" else ("FAIL" if val == "failed" else val)
+        print(f"  [{status}] {key}")
     print("=" * 60)
-
-    if failed > 0:
-        print(f"\nWARNING: {failed} model(s) unavailable. App will fall back to browser STT/TTS.")
-    print("Download script complete (exit 0).\n")
 
 
 if __name__ == "__main__":

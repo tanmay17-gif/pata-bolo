@@ -66,15 +66,45 @@ _GENERIC_CATEGORY_WORDS = {
 }
 
 
+_DEVANAGARI_LOANWORDS = {
+    "स्वीट्स": "sweets",
+    "स्वीट": "sweet",
+    "हॉस्पिटल": "hospital",
+    "स्कूल": "school",
+    "बैंक": "bank",
+    "बँक": "bank",
+    "मेडिकल": "medical",
+    "स्टेशन": "station",
+    "पंप": "pump",
+    "पेट्रोल": "petrol",
+    "बेकरी": "bakery",
+    "डोमिनोज": "dominos",
+    "डोमिनोज़": "dominos",
+    "सुपरमार्केट": "supermarket",
+    "फार्मेसी": "pharmacy",
+    "चौक": "chowk",
+    "मंदिर": "mandir",
+}
+
+
+def _strip_diacritics(text: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+
+
 def _normalise_name(name: str) -> str:
-    """Lowercase, NFKC, transliterate Devanagari to Latin for fuzzy matching."""
+    """Lowercase, NFKC, transliterate Devanagari to ASCII Latin for fuzzy matching."""
     name = unicodedata.normalize("NFKC", name).lower().strip()
+    for dev, lat in _DEVANAGARI_LOANWORDS.items():
+        if dev in name:
+            name = name.replace(dev, f" {lat} ")
     try:
         name = transliterate(name, DEVANAGARI, IAST)
     except Exception:
         pass
+    name = _strip_diacritics(name).lower()
     # Collapse common Indian spelling / vowel variants
-    for src, dst in [("ee", "i"), ("oo", "u"), ("aa", "a"), ("ph", "f"), ("y ", "i ")]:
+    for src, dst in [("ee", "i"), ("oo", "u"), ("aa", "a"), ("ph", "f"), ("v", "w"), ("y ", "i ")]:
         name = name.replace(src, dst)
     for w in [" the ", " shop ", " store "]:
         name = f" {name} ".replace(w, " ")
@@ -107,7 +137,11 @@ def _fuzzy_score(query: str, candidate_names: list[str]) -> float:
     for name in candidate_names:
         n = _normalise_name(name)
         s1 = fuzz.token_set_ratio(q, n) / 100.0
-        s2 = fuzz.partial_ratio(q, n) / 100.0
+        # Avoid inflating tiny (<=4 char) candidate names against long multi-word queries
+        if len(n) <= 4 and n not in q.split():
+            s2 = fuzz.ratio(q, n) / 100.0
+        else:
+            s2 = fuzz.partial_ratio(q, n) / 100.0
         best = max(best, 0.55 * s1 + 0.45 * s2)
     return best
 

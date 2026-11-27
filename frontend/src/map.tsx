@@ -2,15 +2,19 @@ import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-// Fix default marker icons for bundlers
+// Bundle Leaflet marker images locally (no CDN)
+import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
+import markerIcon from 'leaflet/dist/images/marker-icon.png';
+import markerShadow from 'leaflet/dist/images/marker-shadow.png';
+
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+  iconRetinaUrl: markerIcon2x,
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
 });
 
-interface MapPoint {
+export interface MapPoint {
   lat: number;
   lng: number;
   label?: string;
@@ -24,20 +28,10 @@ interface MapViewProps {
   onDriverDrag?: (lat: number, lng: number) => void;
   routeCoords?: Array<[number, number]>;
   extraPins?: MapPoint[];
+  faintLandmarks?: MapPoint[];
   onMapClick?: (lat: number, lng: number) => void;
+  variant?: 'hero' | 'card';
 }
-
-const RELATION_ICONS: Record<string, string> = {
-  front: '⬛',
-  front_or_opposite: '⬛',
-  opposite: '🔀',
-  behind: '🔵',
-  near: '🟡',
-  above: '🔺',
-  below: '🔻',
-  inside: '🟢',
-  after: '▶️',
-};
 
 export default function MapView({
   pin,
@@ -47,7 +41,9 @@ export default function MapView({
   onDriverDrag,
   routeCoords,
   extraPins,
+  faintLandmarks,
   onMapClick,
+  variant = 'card',
 }: MapViewProps) {
   const mapRef = useRef<L.Map | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -68,7 +64,7 @@ export default function MapView({
     mapRef.current = map;
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      attribution: '&copy; OpenStreetMap',
       maxZoom: 19,
     }).addTo(map);
 
@@ -78,83 +74,100 @@ export default function MapView({
       });
     }
 
-    // Route polyline
-    if (routeCoords && routeCoords.length > 1) {
-      L.polyline(routeCoords, { color: '#2563EB', weight: 4, opacity: 0.8 }).addTo(map);
+    // Faint nearby landmarks on initial load
+    if (faintLandmarks) {
+      for (const fl of faintLandmarks) {
+        L.circleMarker([fl.lat, fl.lng], {
+          radius: 5,
+          fillColor: '#566070',
+          color: '#FFFFFF',
+          weight: 1.5,
+          fillOpacity: 0.45,
+          opacity: 0.6,
+        }).addTo(map).bindPopup(fl.label || 'Landmark');
+      }
     }
 
-    // Pin marker
+    // Route polyline
+    if (routeCoords && routeCoords.length > 1) {
+      L.polyline(routeCoords, { color: '#C2410C', weight: 4, opacity: 0.85 }).addTo(map);
+    }
+
+    // Pin marker (accent #C2410C)
     L.circleMarker([pin.lat, pin.lng], {
-      radius: 12,
-      fillColor: '#FF6B35',
-      color: '#fff',
+      radius: 10,
+      fillColor: '#C2410C',
+      color: '#FFFFFF',
       weight: 3,
       fillOpacity: 1,
-    }).addTo(map).bindPopup('📍 Resolved Pin');
+      className: 'pb-pin-drop',
+    }).addTo(map).bindPopup('Pin');
 
-    // Accuracy circle
+    // Uncertainty / accuracy circle
     if (pin.radius_m > 0) {
       L.circle([pin.lat, pin.lng], {
         radius: pin.radius_m,
-        color: '#FF6B35',
-        fillColor: '#FF6B35',
-        fillOpacity: 0.1,
-        weight: 1,
+        color: '#C2410C',
+        fillColor: '#C2410C',
+        fillOpacity: 0.08,
+        weight: 1.5,
         dashArray: '4',
+        className: 'pb-uncertainty-circle',
       }).addTo(map);
     }
 
     // Constraint points + dashed explainer lines ("Why this pin")
     for (const c of constraints) {
       L.polyline([[c.lat, c.lng], [pin.lat, pin.lng]], {
-        color: '#3B82F6',
+        color: '#566070',
         weight: 2,
         dashArray: '5, 5',
-        opacity: 0.7,
+        opacity: 0.75,
       }).addTo(map);
       L.circleMarker([c.lat, c.lng], {
-        radius: 7,
-        fillColor: '#3B82F6',
-        color: '#1D4ED8',
+        radius: 6,
+        fillColor: '#0E1116',
+        color: '#FFFFFF',
         weight: 2,
-        fillOpacity: 0.8,
-      }).addTo(map).bindPopup(`${c.landmark ? c.landmark + ': ' : ''}${c.kind}`);
+        fillOpacity: 0.9,
+      }).addTo(map).bindPopup(`${c.landmark ? c.landmark + ': ' : ''}${c.kind.replace(/_/g, ' ')}`);
     }
 
     // Top candidates
     for (const cand of candidates.slice(0, 3)) {
       L.marker([cand.lat, cand.lng], {
         icon: L.divIcon({
-          html: `<div style="background:#fff;border:1.5px solid #6B7280;border-radius:4px;padding:2px 5px;font-size:11px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.15);">${cand.name}</div>`,
+          html: `<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:6px;padding:2px 6px;font-size:11px;color:#0E1116;white-space:nowrap;box-shadow:0 1px 3px rgba(14,17,22,0.12);">${cand.name}</div>`,
           className: '',
         }),
-      }).addTo(map).bindPopup(`${cand.name} (score: ${cand.score.toFixed(2)})`);
+      }).addTo(map).bindPopup(`${cand.name} (${Math.round(cand.score * 100)}%)`);
     }
 
     // Extra pins (e.g. memory map)
     if (extraPins) {
       for (const ep of extraPins) {
         L.circleMarker([ep.lat, ep.lng], {
-          radius: 8,
-          fillColor: '#10B981',
-          color: '#047857',
+          radius: 7,
+          fillColor: '#16A34A',
+          color: '#FFFFFF',
           weight: 2,
-          fillOpacity: 0.85,
+          fillOpacity: 0.9,
         }).addTo(map).bindPopup(ep.label || 'Saved place');
       }
     }
 
-    // Draggable driver marker
+    // Draggable driver marker (SVG badge, no emoji)
     if (driverPos) {
+      const carSvg = `<div style="width:28px;height:28px;border-radius:50%;background:#0E1116;border:2px solid #FFFFFF;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.25);"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg></div>`;
       const m = L.marker([driverPos.lat, driverPos.lng], {
         draggable: Boolean(onDriverDrag),
         icon: L.divIcon({
-          html: '<div style="font-size:24px;line-height:1;">🚗</div>',
+          html: carSvg,
           className: '',
           iconSize: [28, 28],
           iconAnchor: [14, 14],
         }),
-      }).addTo(map).bindPopup('🚗 Driver (drag to simulate)');
+      }).addTo(map).bindPopup('Driver position');
       if (onDriverDrag) {
         m.on('dragend', () => {
           const ll = m.getLatLng();
@@ -169,9 +182,17 @@ export default function MapView({
       mapRef.current = null;
       driverMarkerRef.current = null;
     };
-  }, [pin.lat, pin.lng, pin.radius_m, JSON.stringify(constraints), JSON.stringify(candidates), JSON.stringify(routeCoords), JSON.stringify(extraPins)]);
+  }, [
+    pin.lat,
+    pin.lng,
+    pin.radius_m,
+    JSON.stringify(constraints),
+    JSON.stringify(candidates),
+    JSON.stringify(routeCoords),
+    JSON.stringify(extraPins),
+    JSON.stringify(faintLandmarks),
+  ]);
 
-  // Smoothly update driver marker position without rebuilding entire map
   useEffect(() => {
     if (driverPos && driverMarkerRef.current) {
       driverMarkerRef.current.setLatLng([driverPos.lat, driverPos.lng]);
@@ -179,20 +200,10 @@ export default function MapView({
   }, [driverPos?.lat, driverPos?.lng]);
 
   return (
-    <div>
-      <div className="map-container" ref={containerRef} />
-      {constraints.length > 0 && (
-        <div className="mt-8">
-          <p className="text-sm text-muted">Why this pin (±{pin.radius_m}m):</p>
-          <div className="flex gap-8" style={{ flexWrap: 'wrap', marginTop: 4 }}>
-            {constraints.map((c, i) => (
-              <span key={i} className="chip">
-                {RELATION_ICONS[c.kind] || '📌'} {c.landmark ? `${c.landmark} · ` : ''}{c.kind}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+    <div
+      className={variant === 'hero' ? 'h-full w-full' : 'map-container'}
+      ref={containerRef}
+      style={variant === 'hero' ? { height: '100%', width: '100%' } : undefined}
+    />
   );
 }

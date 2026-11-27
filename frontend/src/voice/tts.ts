@@ -42,11 +42,17 @@ function browserSpeak(text: string, lang: Lang, onEnd?: () => void, rate = 0.9):
   window.speechSynthesis.speak(utter);
 }
 
+let lastTtsLatencyMs: number | null = null;
+export function getLastTtsLatencyMs(): number | null {
+  return lastTtsLatencyMs;
+}
+
 async function serverSpeak(text: string, lang: Lang, onEnd?: () => void): Promise<boolean> {
   try {
-    const blob = await api.tts(text, lang);
-    if (!blob || blob.size < 10) return false;
-    const url = URL.createObjectURL(blob);
+    const res = await api.tts(text, lang);
+    if (!res || res.blob.size < 10) return false;
+    lastTtsLatencyMs = res.ms;
+    const url = URL.createObjectURL(res.blob);
     const audio = new Audio(url);
     audio.onended = () => { URL.revokeObjectURL(url); onEnd?.(); };
     audio.onerror = () => { URL.revokeObjectURL(url); onEnd?.(); };

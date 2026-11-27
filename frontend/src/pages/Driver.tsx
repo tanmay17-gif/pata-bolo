@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
+import {
+  Car, Volume2, RotateCcw, Mic, Check, MapPin, Navigation,
+  AlertCircle, VolumeX, Clock, ArrowLeft
+} from 'lucide-react';
 
-import { LangContext } from '../App';
+import { LangContext, SettingsContext } from '../App';
 import { LANG_NAMES, type Lang } from '../i18n/translations';
 import { speak, cancelTTS, isTTSSupported, hasVoice } from '../voice/tts';
 import { STTSession } from '../voice/stt';
@@ -28,15 +32,21 @@ function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number)
 export default function DriverPage() {
   const { digipin } = useParams<{ digipin?: string }>();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { lang: ctxLang, t } = useContext(LangContext);
+  const { privateSpeech } = useContext(SettingsContext);
 
   const initialLang = (searchParams.get('l') as Lang) || ctxLang;
   const customerPhrase = searchParams.get('t') || '';
+  const expParam = searchParams.get('exp');
+  const sigParam = searchParams.get('sig');
+
   const [driverLang, setDriverLang] = useState<Lang>(
     ['hi', 'en', 'mr', 'ta'].includes(initialLang) ? initialLang : 'hi'
   );
   const [toParam] = useState(searchParams.get('to') || '');
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [linkExpired, setLinkExpired] = useState(false);
   const [driverGps, setDriverGps] = useState<DriverGPS | null>(null);
   const [steps, setSteps] = useState<GuideStep[]>([]);
   const [routeCoords, setRouteCoords] = useState<Array<[number, number]>>([]);
@@ -56,17 +66,28 @@ export default function DriverPage() {
     setTtsVoiceOk(isTTSSupported() && hasVoice(driverLang));
   }, [driverLang]);
 
-  // Decode DIGIPIN or read `to` param
+  // Verify signed link if exp/sig present, then decode DIGIPIN
   useEffect(() => {
     if (digipin) {
-      api.decode(digipin).then(r => setPin(r)).catch(() => setError('Invalid DIGIPIN'));
+      const verifyPromise = (expParam || sigParam)
+        ? api.verifyLink(digipin, initialLang, expParam, sigParam)
+        : Promise.resolve({ valid: true, signed: false });
+
+      verifyPromise
+        .then(v => {
+          if (!v.valid) {
+            setLinkExpired(true);
+            return;
+          }
+          return api.decode(digipin).then(r => setPin(r));
+        })
+        .catch(() => setError('Invalid DIGIPIN'));
     } else if (toParam) {
       const [lat, lng] = toParam.split(',').map(Number);
       if (!isNaN(lat) && !isNaN(lng)) setPin({ lat, lng });
     }
-  }, [digipin, toParam]);
+  }, [digipin, toParam, expParam, sigParam, initialLang]);
 
-  // Live GPS watcher (disabled while simulating driver)
   useEffect(() => {
     if (simMode || !navigator.geolocation) return;
     watchRef.current = navigator.geolocation.watchPosition(
@@ -79,7 +100,6 @@ export default function DriverPage() {
     };
   }, [simMode]);
 
-  // Advance step when within 25 m of maneuver or arrived within 25 m of destination
   useEffect(() => {
     if (!driverGps || !pin || !started || arrived) return;
     const distToPin = haversineMeters(driverGps.lat, driverGps.lng, pin.lat, pin.lng);
@@ -99,7 +119,6 @@ export default function DriverPage() {
     }
   }, [driverGps, pin, steps, currentStep, started, arrived, t, driverLang]);
 
-  // Speak current step on change
   useEffect(() => {
     if (!started || !steps[currentStep]) return;
     const text = steps[currentStep].text;
@@ -111,16 +130,12 @@ export default function DriverPage() {
     const next = !simMode;
     setSimMode(next);
     if (next && pin && !driverGps) {
-      // Place simulated driver ~400m south-west of destination
       setDriverGps({ lat: pin.lat - 0.003, lng: pin.lng - 0.003, acc: 10 });
     }
   };
 
   const handleStart = useCallback(async () => {
-    if (!pin) {
-      setError('No destination pin.');
-      return;
-    }
+    if (!pin) { setError('No destination pin.'); return; }
     const startPos = driverGps || { lat: pin.lat - 0.003, lng: pin.lng - 0.003, acc: 15 };
     if (!driverGps) setDriverGps(startPos);
 
@@ -138,14 +153,14 @@ export default function DriverPage() {
       setArrived(false);
     } catch {
       const dist = Math.round(haversineMeters(startPos.lat, startPos.lng, pin.lat, pin.lng));
-      setSteps([{ text: `${dist}m — straight to destination`, lat: pin.lat, lng: pin.lng, landmark: null, distance_m: dist }]);
+      setSteps([{ text: `${dist} m — straight to destination`, lat: pin.lat, lng: pin.lng, landmark: null, distance_m: dist }]);
       setTotalDist(dist);
       setRouteCoords([[startPos.lat, startPos.lng], [pin.lat, pin.lng]]);
       setCurrentStep(0);
       setStarted(true);
     }
     setLoading(false);
-  }, [pin, driverGps, driverLang]);
+  }, [pin, driverGps, driverLang, customerPhrase]);
 
   const handleRepeat = useCallback(() => {
     const text = displayText || steps[currentStep]?.text;
@@ -178,7 +193,7 @@ export default function DriverPage() {
   };
 
   const handleVoiceCommand = useCallback(() => {
-    const stt = new STTSession(driverLang, false);
+    const stt = new STTSession(driverLang, false, { privateOnly: privateSpeech });
     stt.start({
       onStart: () => {},
       onResult: (res) => {
@@ -198,64 +213,35 @@ export default function DriverPage() {
       onError: () => {},
       onEnd: () => {},
     });
-  }, [driverLang, handleRepeat, handleRephrase, pin, driverGps]);
+  }, [driverLang, privateSpeech, handleRepeat, handleRephrase, pin, driverGps]);
 
-  const remainingDist = pin && driverGps ? Math.round(haversineMeters(driverGps.lat, driverGps.lng, pin.lat, pin.lng)) : totalDist;
+  const remainingDist = pin && driverGps
+    ? Math.round(haversineMeters(driverGps.lat, driverGps.lng, pin.lat, pin.lng))
+    : totalDist;
+
+  if (linkExpired) {
+    return (
+      <div className="p-4 flex flex-col gap-4 items-center text-center mt-6">
+        <Clock size={40} color="var(--amber)" strokeWidth={1.75} aria-hidden="true" />
+        <h1>This driver link has expired</h1>
+        <p className="text-sm text-muted">
+          Driver links expire automatically after 6 hours for privacy. Ask the sender for a fresh link.
+        </p>
+        <button className="btn btn-primary" onClick={() => navigate('/')}>
+          <ArrowLeft size={18} aria-hidden="true" />
+          Go to home
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="container page">
-      <h1 style={{ color: 'var(--brand)', paddingTop: 16 }}>🚗 {t.driverLink}</h1>
-
-      {/* Language picker */}
-      <div className="flex gap-8 mt-16" style={{ flexWrap: 'wrap' }}>
-        {(Object.entries(LANG_NAMES) as [Lang, string][]).map(([l, name]) => (
-          <button
-            key={l}
-            className="sample-chip"
-            style={driverLang === l ? { background: 'var(--brand)', color: '#fff', borderColor: 'var(--brand)' } : {}}
-            onClick={() => setDriverLang(l)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-
-      {/* Simulate driver button */}
-      <div className="mt-16 flex gap-8 items-center" style={{ flexWrap: 'wrap' }}>
-        <button
-          className={`btn ${simMode ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ padding: '10px 16px', fontSize: 13, minHeight: 44 }}
-          onClick={handleToggleSimulate}
-        >
-          🎮 {simMode ? 'Simulate driver: ON (drag 🚗)' : 'Simulate driver'}
-        </button>
-        {simMode && started && !arrived && (
-          <button className="btn btn-secondary" style={{ padding: '10px 14px', fontSize: 13, minHeight: 44 }} onClick={handleSimNextStep}>
-            ⏭ Next maneuver
-          </button>
-        )}
-      </div>
-
-      {/* Destination */}
+    <div>
+      {/* Top map */}
       {pin && (
-        <div className="card mt-16">
-          <div className="flex justify-between items-center">
-            <div>
-              <p className="text-sm text-muted">Destination</p>
-              <p><strong>{pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</strong></p>
-            </div>
-            {digipin && <p className="digipin-code" style={{ fontSize: 18 }}>{digipin}</p>}
-          </div>
-          {customerPhrase && (
-            <p className="text-sm mt-8" style={{ fontWeight: 600 }}>📌 "{customerPhrase}"</p>
-          )}
-        </div>
-      )}
-
-      {/* Map with draggable driver marker & route */}
-      {pin && (
-        <div className="mt-16">
+        <div className="map-top" aria-label="Route map">
           <MapView
+            variant="hero"
             pin={{ lat: pin.lat, lng: pin.lng, radius_m: 20 }}
             constraints={[]}
             candidates={[]}
@@ -266,56 +252,154 @@ export default function DriverPage() {
         </div>
       )}
 
-      {error && (
-        <div className="card mt-16" style={{ borderColor: 'var(--red)', background: '#FEF2F2' }}>
-          <p style={{ color: 'var(--red)' }}>⚠️ {error}</p>
+      <div className="p-4 flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Car size={20} color="var(--accent)" strokeWidth={1.75} aria-hidden="true" />
+            <h2>{t.driverLink}</h2>
+          </div>
+          {digipin && <span className="font-mono font-bold text-sm">{digipin}</span>}
         </div>
-      )}
 
-      {!started && pin && (
-        <div className="mt-16">
-          {!driverGps && !simMode && (
-            <p className="text-sm text-muted">Waiting for GPS (or tap "Simulate driver" above)...</p>
-          )}
-          <button
-            className="btn btn-primary w-full btn-big mt-16"
-            onClick={handleStart}
-            disabled={loading}
-          >
-            {loading ? '...' : 'कहाँ हैं? / Where to go?'}
-          </button>
+        {/* Language selector */}
+        <div className="lang-seg" role="group" aria-label="Driver language">
+          {(Object.keys(LANG_NAMES) as Lang[]).map(l => (
+            <button
+              key={l}
+              className={driverLang === l ? 'active' : ''}
+              style={{ flex: 1, minHeight: 40 }}
+              onClick={() => setDriverLang(l)}
+              aria-pressed={driverLang === l}
+            >
+              {LANG_NAMES[l]}
+            </button>
+          ))}
         </div>
-      )}
 
-      {started && !arrived && steps[currentStep] && (
-        <div className="mt-16 flex flex-col gap-12">
-          {!ttsVoiceOk && <p className="text-sm" style={{ color: '#854D0E' }}>🔇 {t.noTTS}</p>}
-          <div className="card" style={{ background: '#F0FDF4', borderColor: '#86EFAC' }}>
-            <p style={{ fontSize: 22, fontWeight: 700 }}>{displayText || steps[currentStep].text}</p>
-            <p className="text-sm text-muted mt-8">
-              Step {currentStep + 1} of {steps.length} · ~{remainingDist}m left
+        {/* Customer phrase */}
+        {customerPhrase && (
+          <div className="card">
+            <p className="text-xs text-muted">Customer landmark description</p>
+            <p className="font-semibold mt-1">{customerPhrase}</p>
+          </div>
+        )}
+
+        {/* No pin fallback */}
+        {!pin && !error && (
+          <div className="card text-center">
+            <MapPin size={24} color="var(--muted)" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+            <p className="text-sm text-muted">
+              Open a shared link from the Speak tab to start landmark-guided navigation.
             </p>
           </div>
-          <div className="flex gap-8">
-            <button className="btn btn-secondary" style={{ flex: 1, minHeight: 48 }} onClick={handleRepeat}>🔊 Repeat</button>
-            <button className="btn btn-secondary" style={{ flex: 1, minHeight: 48 }} onClick={handleRephrase}>🔄 Phir se bolo</button>
-            <button className="btn btn-secondary" style={{ minWidth: 52, minHeight: 48 }} onClick={handleVoiceCommand} aria-label="Voice command">🎤</button>
+        )}
+
+        {error && (
+          <div className="inline-notice" role="alert">
+            <AlertCircle aria-hidden="true" />
+            <span>{error}</span>
           </div>
-          <button className="btn btn-primary w-full" style={{ minHeight: 52 }} onClick={handleArrived}>
-            ✅ {t.arrived}
-          </button>
-        </div>
-      )}
+        )}
 
-      {arrived && (
-        <div className="card mt-16 text-center" style={{ background: '#F0FDF4' }}>
-          <p style={{ fontSize: 32 }}>🎉</p>
-          <h2 style={{ color: 'var(--green)' }}>{t.arrived}</h2>
-          {customerPhrase && <p className="text-sm mt-8">{customerPhrase}</p>}
-        </div>
-      )}
+        {/* Simulate driver controls */}
+        {pin && (
+          <div className="flex gap-2">
+            <button
+              className={`btn ${simMode ? 'btn-primary' : 'btn-secondary'} flex-1`}
+              onClick={handleToggleSimulate}
+            >
+              <Navigation size={18} aria-hidden="true" />
+              {simMode ? 'Simulate: ON (drag marker)' : 'Simulate driver'}
+            </button>
+            {simMode && started && !arrived && (
+              <button className="btn btn-secondary" onClick={handleSimNextStep}>
+                Next step
+              </button>
+            )}
+          </div>
+        )}
 
-      <p className="text-sm text-muted text-center mt-16">{t.footer}</p>
+        {/* Start button */}
+        {!started && pin && (
+          <div>
+            {!driverGps && !simMode && (
+              <p className="text-xs text-muted mb-2">
+                Waiting for GPS, or enable Simulate driver above.
+              </p>
+            )}
+            <button
+              className="btn btn-primary w-full"
+              onClick={handleStart}
+              disabled={loading}
+            >
+              {loading ? 'Loading route...' : 'Start landmark guidance'}
+            </button>
+          </div>
+        )}
+
+        {/* Active instruction (36 px display) */}
+        {started && !arrived && steps[currentStep] && (
+          <div className="flex flex-col gap-3">
+            {!ttsVoiceOk && (
+              <div className="inline-notice">
+                <VolumeX aria-hidden="true" />
+                <span>{t.noTTS}</span>
+              </div>
+            )}
+
+            <div className="card" aria-live="polite">
+              <p
+                style={{
+                  fontSize: 'clamp(28px, 8vw, 38px)',
+                  fontWeight: 700,
+                  lineHeight: 1.35,
+                  textWrap: 'balance',
+                }}
+              >
+                {displayText || steps[currentStep].text}
+              </p>
+              <p className="text-sm text-muted mt-3 font-mono">
+                Step {currentStep + 1} / {steps.length} · ~{remainingDist} m
+              </p>
+            </div>
+
+            {/* Large Phir se bolo + Repeat + Voice command */}
+            <button className="btn btn-primary w-full" onClick={handleRephrase}>
+              <RotateCcw size={18} aria-hidden="true" />
+              Phir se bolo (other landmark)
+            </button>
+
+            <div className="flex gap-2">
+              <button className="btn btn-secondary flex-1" onClick={handleRepeat}>
+                <Volume2 size={18} aria-hidden="true" />
+                Repeat
+              </button>
+              <button
+                className="btn btn-secondary"
+                onClick={handleVoiceCommand}
+                aria-label="Voice command"
+                style={{ minWidth: 56 }}
+              >
+                <Mic size={18} aria-hidden="true" />
+              </button>
+            </div>
+
+            <button className="btn btn-secondary w-full" onClick={handleArrived}>
+              <Check size={18} aria-hidden="true" />
+              {t.arrived}
+            </button>
+          </div>
+        )}
+
+        {/* Arrived */}
+        {arrived && (
+          <div className="card text-center">
+            <Check size={32} color="var(--green)" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+            <h2 style={{ color: 'var(--green)' }}>{t.arrived}</h2>
+            {customerPhrase && <p className="text-sm text-muted mt-2">{customerPhrase}</p>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

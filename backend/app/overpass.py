@@ -1,7 +1,8 @@
 """
 Pata Bolo – Overpass API & Nominatim client.
 Fetches OSM candidates around a GPS fix.
-Tries mirrors in order, caches by geohash-7 + radius for 24 h.
+Tries configurable mirrors in order with circuit breaker (3 failures -> skip 60 s),
+outbound semaphore (2), caches Overpass 24 h and Nominatim 7 d.
 Falls back to demo_overpass.json when all mirrors fail or DEMO_FIXTURE=1.
 """
 from __future__ import annotations
@@ -16,28 +17,43 @@ from typing import Optional
 
 import httpx
 
+from backend.app.circuit_breaker import get_breaker
+from backend.app.concurrency import acquire_with_timeout, upstream_semaphore
 from backend.app.config import settings
+from backend.app.metrics import metrics
 
 logger = logging.getLogger(__name__)
 
-_MIRRORS = [
+_DEFAULT_MIRRORS = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
 ]
 
-_NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 _FIXTURE_PATH = Path(__file__).parent.parent / "fixtures" / "demo_overpass.json"
 
 # In-process caches: key → (timestamp, data)
 _cache: dict[str, tuple[float, list]] = {}
 _nominatim_cache: dict[str, tuple[float, Optional[tuple[float, float]]]] = {}
-_CACHE_TTL = 86400  # 24 h
+_OVERPASS_TTL = 86400        # 24 h
+_NOMINATIM_TTL = 7 * 86400   # 7 d
 _last_nominatim_ts = 0.0
 
 
+def _overpass_mirrors() -> list[str]:
+    if settings.overpass_urls:
+        mirrors = [u.strip() for u in settings.overpass_urls.split(",") if u.strip()]
+        if mirrors:
+            return mirrors
+    return _DEFAULT_MIRRORS
+
+
+def _user_agent() -> str:
+    email = settings.contact_email or settings.nominatim_email or "patabolo@example.com"
+    return f"PataBolo/2.0 ({email})"
+
+
 def _cache_key(lat: float, lng: float, radius: int) -> str:
-    # Geohash-7 precision (~150m grid)
     key = f"{lat:.3f},{lng:.3f},{radius}"
     return hashlib.md5(key.encode()).hexdigest()
 
@@ -53,7 +69,7 @@ def _load_fixture() -> list[dict]:
 async def geocode_area(area_hint: str) -> Optional[tuple[float, float]]:
     """
     Geocode an area_hint string (e.g. 'Andheri') via Nominatim.
-    Respects 1 req/sec rate limit and sends a User-Agent.
+    Respects 1 req/sec rate limit, circuit breaker, and 7d cache.
     """
     global _last_nominatim_ts
     q = area_hint.strip().lower()
@@ -63,32 +79,40 @@ async def geocode_area(area_hint: str) -> Optional[tuple[float, float]]:
     now = time.time()
     if q in _nominatim_cache:
         ts, coords = _nominatim_cache[q]
-        if now - ts < _CACHE_TTL:
+        if now - ts < _NOMINATIM_TTL:
+            metrics.record_cache("nominatim", True)
             return coords
+
+    metrics.record_cache("nominatim", False)
+    breaker = get_breaker("nominatim")
+    if breaker.is_open():
+        logger.warning("Nominatim circuit breaker open; skipping geocode")
+        return None
 
     wait = 1.0 - (now - _last_nominatim_ts)
     if wait > 0:
         await asyncio.sleep(wait)
 
-    headers = {
-        "User-Agent": f"PataBolo/0.1 ({settings.nominatim_email})",
-    }
-    params = {
-        "q": f"{area_hint}, India",
-        "format": "json",
-        "limit": 1,
-    }
+    nominatim_base = settings.nominatim_url.rstrip("/")
+    search_url = f"{nominatim_base}/search" if not nominatim_base.endswith("/search") else nominatim_base
+    headers = {"User-Agent": _user_agent()}
+    params = {"q": f"{area_hint}, India", "format": "json", "limit": 1}
+
     try:
-        _last_nominatim_ts = time.time()
-        async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
-            resp = await client.get(_NOMINATIM_URL, params=params)
-            resp.raise_for_status()
-            items = resp.json()
-            if items:
-                coords = (float(items[0]["lat"]), float(items[0]["lon"]))
-                _nominatim_cache[q] = (time.time(), coords)
-                return coords
+        async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
+            _last_nominatim_ts = time.time()
+            async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
+                resp = await client.get(search_url, params=params)
+                resp.raise_for_status()
+                items = resp.json()
+                breaker.record_success()
+                if items:
+                    coords = (float(items[0]["lat"]), float(items[0]["lon"]))
+                    _nominatim_cache[q] = (time.time(), coords)
+                    return coords
     except Exception as exc:
+        breaker.record_failure()
+        metrics.record_upstream_failure("nominatim")
         logger.warning("Nominatim geocode failed for %r: %s", area_hint, exc)
 
     _nominatim_cache[q] = (time.time(), None)
@@ -111,8 +135,15 @@ async def fetch_candidates(
     now = time.time()
     if key in _cache:
         ts, data = _cache[key]
-        if now - ts < _CACHE_TTL:
+        if now - ts < _OVERPASS_TTL:
+            metrics.record_cache("overpass", True)
             return data, "cached"
+
+    metrics.record_cache("overpass", False)
+    breaker = get_breaker("overpass")
+    if breaker.is_open():
+        logger.warning("Overpass circuit breaker open; using fixture")
+        return _load_fixture(), "fixture"
 
     query = f"""
 [out:json][timeout:10];
@@ -122,18 +153,23 @@ async def fetch_candidates(
 );
 out center geom tags 400;
 """
+    headers = {"User-Agent": _user_agent()}
 
-    for mirror in _MIRRORS:
+    for mirror in _overpass_mirrors():
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.post(mirror, data={"data": query})
-                resp.raise_for_status()
-                elements = resp.json().get("elements", [])
-                _cache[key] = (now, elements)
-                return elements, "live"
+            async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
+                async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
+                    resp = await client.post(mirror, data={"data": query})
+                    resp.raise_for_status()
+                    elements = resp.json().get("elements", [])
+                    _cache[key] = (now, elements)
+                    breaker.record_success()
+                    return elements, "live"
         except Exception as exc:
+            metrics.record_upstream_failure("overpass")
             logger.warning("Overpass mirror %s failed: %s", mirror, exc)
 
+    breaker.record_failure()
     logger.warning("All Overpass mirrors failed; using fixture")
     elements = _load_fixture()
     return elements, "fixture"

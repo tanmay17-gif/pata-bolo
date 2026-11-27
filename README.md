@@ -6,34 +6,84 @@
 
 ---
 
-## The problem in 3 lines
+## Quick start (evaluators)
 
-An Indian address is something you *explain*, not write ("Hari Sweets ke saamne, neele mandir ke peeche"). Delivery riders, cabs and ambulances lose time on repeated "kahan ho?" calls, often in a language they don't share. Many places have no usable address at all.
+```bash
+git clone <repo-url> pata-bolo
+cd pata-bolo
+docker compose up --build
+# → http://localhost:8000
+```
+
+**No environment variables needed.** The app starts and shows its main screen immediately.
+
+The first build downloads on-device STT/TTS models and bakes them into the image (`ARG PRELOAD_MODELS=1` by default). If the download fails for any file, the build still succeeds and the app falls back to browser STT/TTS with a friendly notice — it never crashes.
 
 ---
 
-## 3-command run (no keys needed)
+## Get a live public link
 
 ```bash
-git clone <repo-url>
-cd pata-bolo
-docker compose up --build
-# Open http://localhost:8000
+bash scripts/live.sh
+# Prints: https://xxxx.trycloudflare.com
 ```
 
-The app starts and shows its main screen immediately with **zero environment variables**.
+No account needed. See [docs/DEPLOY.md](docs/DEPLOY.md) for a stable named-tunnel setup.
 
 ---
 
 ## What is implemented
 
-1. **Multilingual voice & typed address parser** (`hi-IN`, `en-IN`, `mr-IN`, `ta-IN`) using Web Speech API STT/TTS + rule-based parser (`backend/app/parser.py`, `lexicon.json`) with 20 golden test cases.
-2. **Road-relative geometry & DIGIPIN** (`backend/app/resolver.py`, `geo.py`, `digipin_util.py`): resolves Overpass candidates (3-mirror fallback + 24 h cache + offline fixture), expands ambiguous `front_or_opposite` ("saamne") into 2 hypotheses, computes confidence, shows "Why this pin" on a Leaflet map, and generates an offline India Post DIGIPIN (3-3-4 format).
-3. **Voice read-back & disambiguation loop**: reads back in Devanagari for Hindi (displaying both Devanagari and Roman), handles `"haan"` / `"nahi"` / `"ek/do/teen"` and teach mode when GPS is good (`<= 30 m`) but no OSM landmark matches.
-4. **App-free driver link (`/d/{digipin}?l=<lang>&t=<phrase>`)**: decodes DIGIPIN, fetches OSRM driving route (with straight-line bearing fallback), annotates turns with nearby unused landmarks in Hindi/English/Marathi/Tamil, supports `"phir se bolo"` alternate landmarks, and includes a **Simulate driver** mode with a draggable marker.
-5. **Living landmark memory (`/memory`)**: opt-in SQLite alias store ("Help improve the map" toggle, coordinates snapped to the 4 m DIGIPIN cell, no audio or user ID stored) with a map view and `/api/memory.geojson` export.
-6. **Emergency screen (`/emergency`)**: huge DIGIPIN, coordinates, landmark phrase, `tel:112` call link, and Web Share / WhatsApp / SMS share.
-7. **Whisper mode**: separate `getUserMedia` stream with echoCancellation/noiseSuppression/autoGainControl, live volume meter, auto-suggestion on low mic volume, lower 0.4 acceptance threshold (always with read-back), vibration feedback, and optional silent mode.
+### Original build (Phases 0–5)
+1. **Multilingual voice address parser** (`hi`, `en`, `mr`, `ta`) — rule-based with 20 golden tests + optional LLM enhancement.
+2. **Road-relative geometry & DIGIPIN** — Overpass candidates, fuzzy match, multi-hypothesis geometry, 4 m DIGIPIN.
+3. **Voice read-back & disambiguation loop** — `haan`/`nahi`/`ek-do-teen`, teach mode.
+4. **Driver link `/d/{digipin}`** — OSRM route, landmark-annotated turns in 4 languages, simulate-driver mode.
+5. **Memory `/memory`** — SQLite alias store, map, GeoJSON export.
+6. **Emergency `/emergency`** — `tel:112`, DIGIPIN, coordinates, Web Share / WhatsApp / SMS.
+7. **Whisper mode** — high-pass filter, compression, volume meter, vibration.
+
+### Ship-ready improvements (Stages 1–4)
+8. **On-device STT** — IndicConformer (600 M params, int8) via `sherpa-onnx`; baked into Docker image at build time; fallback chain: server → browser → typed.
+9. **On-device TTS** — Meta MMS VITS ONNX (Indic voices) + Piper English; script-run splitting for mixed Hindi/Latin text; DIGIPIN spelled character-by-character.
+10. **Model registry** — `/api/models` reports per-language state (ready/downloading/unavailable); background downloader; LRU cache; Hindi STT warm-up.
+11. **UI redesign** — neutral design tokens (`#F6F7F9` bg, `#C2410C` accent), Lucide icons, self-hosted Inter + Noto Sans, map fills top half, bottom sheet result, Settings sheet, no emoji in DOM.
+12. **Security** — CSP, HSTS, X-Frame-Options, rate limiting (sliding window per IP), Cloudflare profiles, input validation, no stack traces in responses.
+13. **Circuit breaker** — 3 failures → skip upstream 60 s (Overpass, Nominatim, OSRM).
+14. **Signed driver links** — HMAC-SHA256, 6 h TTL, auto-generated key in data volume.
+15. **Cloudflare Tunnel** — `--profile live` (quick, no account) and `--profile prod` (named tunnel).
+16. **GitHub Actions CI** — ruff, pytest, tsc, npm build, Docker smoke test.
+
+---
+
+## Model licences
+
+| Model | Licence | Notes |
+|-------|---------|-------|
+| IndicConformer (AI4Bharat) | **MIT** | STT; may redistribute |
+| Meta MMS VITS Indic | **CC-BY-NC-4.0** | TTS; **non-commercial only** |
+| Piper English (rhasspy) | **MIT** | English TTS |
+
+> [!WARNING] The Meta MMS Indic voices (hi, mr, ta TTS) are **CC-BY-NC-4.0 — non-commercial use only**. For commercial deployment, replace them with a commercially-licensed TTS model using the `TTS_HTTP_URL` adapter.
+
+See [THIRD_PARTY.md](THIRD_PARTY.md) for full attributions.
+
+---
+
+## Measured performance
+
+> Fill these in after a full Docker build on the target host. Never guess.
+
+| Metric | Value |
+|--------|-------|
+| Docker image size (PRELOAD_MODELS=1) | — |
+| Docker image size (PRELOAD_MODELS=0, lite) | — |
+| Build time, first (models downloaded) | — |
+| Build time, cached (code change only) | — |
+| RSS memory, 1 STT recognizer | — |
+| RSS memory, 2 STT recognizers | — |
+| p50 TTS latency (12 words, cached) | — |
+| p50 STT latency (5 s clip, CPU) | target < 2 s |
 
 ---
 
@@ -43,29 +93,53 @@ None required. Copy `.env.example` to `.env` only if you want optional enhanceme
 
 | Variable | Effect |
 |---|---|
-| `GEMINI_API_KEY` | Optional LLM re-parsing (falls back to rules on any error or when unset) |
-| `OPENROUTER_API_KEY` | Alternative optional LLM provider (same fallback) |
-| `NOMINATIM_EMAIL` | Contact email in Nominatim `User-Agent` when resolving `area_hint` without GPS |
-| `DEMO_FIXTURE=1` | Force offline Mumbai demo fixture mode (zero Overpass network calls) |
+| `GEMINI_API_KEY` | Optional LLM re-parsing (falls back to rules on any error) |
+| `OPENROUTER_API_KEY` | Alternative LLM provider |
+| `NOMINATIM_EMAIL` | Contact email in Nominatim User-Agent |
+| `DEMO_FIXTURE=1` | Force offline Mumbai fixture |
+| `STT_PROVIDER=browser` | Disable server STT |
+| `TTS_PROVIDER=browser` | Disable server TTS |
+| `PRELOAD_MODELS=0` | Lite image (no baked models) |
+| `ADMIN_TOKEN` | Enables admin endpoints (memory export, metrics) |
+| `TUNNEL_TOKEN` | Cloudflare named tunnel token |
 
 ---
 
 ## Architecture
 
 ```
-Browser (React 18 + Vite + TypeScript + Leaflet)
-  ├─ Web Speech API: SpeechRecognition (STT) + speechSynthesis (TTS)  [no key]
-  ├─ Geolocation, getUserMedia (level meter, whisper mode)
-  └─ calls /api/*
+Browser (React 18 + TypeScript + Vite + Leaflet + Lucide)
+  ├─ /api/stt  (server IndicConformer) → browser SpeechRecognition → typed
+  ├─ /api/tts  (server MMS VITS)       → browser speechSynthesis
+  └─ Geolocation, getUserMedia (level meter, whisper)
+
 FastAPI (Python 3.12)
-  ├─ parser.py     — rule-based lexicon; optional LLM adapter
-  ├─ resolver.py   — Overpass candidates, fuzzy match, road-relative geometry, DIGIPIN
-  ├─ guidance.py   — OSRM route + landmark-annotated steps
-  └─ memory.py     — SQLite alias store + GeoJSON export
-External (all free, no key): OpenStreetMap tiles · Overpass API · Nominatim · OSRM demo server
+  ├─ model_registry.py  — model state, background download, LRU cache
+  ├─ stt_engine.py      — sherpa-onnx OfflineRecognizer (lazy, LRU 2)
+  ├─ tts_engine.py      — sherpa-onnx VITS + http adapter + cache
+  ├─ parser.py          — rule-based multilingual; optional LLM adapter
+  ├─ resolver.py        — Overpass, fuzzy match, road-relative geometry, DIGIPIN
+  ├─ guidance.py        — OSRM route + landmark-annotated steps
+  ├─ memory.py          — SQLite alias store + GeoJSON export
+  └─ middleware/        — security headers, rate limiting, request logging
+
+Docker (multi-stage)
+  ├─ frontend-build  — Node 20, npm ci, vite build
+  ├─ models-download — huggingface_hub, download + bake /opt/models
+  └─ runtime         — Python 3.12-slim, non-root, proxy-headers
+
+External (all free, no key): OpenStreetMap tiles · Overpass API · Nominatim · OSRM
 ```
 
-Single Docker container. `docker-compose.yml` at the repo root.
+---
+
+## Lite mode
+
+```bash
+PRELOAD_MODELS=0 STT_PROVIDER=browser TTS_PROVIDER=browser docker compose up --build
+```
+
+App starts with ~100 MB RAM. Uses browser's built-in speech APIs.
 
 ---
 
@@ -77,8 +151,7 @@ python3 -m venv .venv
 .venv/bin/python3 -m pytest backend/tests/ -v
 ```
 
-Frontend build:
-
+Frontend:
 ```bash
 cd frontend && npm install && npm run build
 ```
@@ -99,13 +172,15 @@ cd frontend && npm install && npm run build
 
 ## Honest limits
 
-- Browser STT works best on **Chrome/Android** and is weaker on whispers and some dialects (a typed fallback and sample phrase chips are always available).
-- Tamil and Marathi TTS voices vary by device; large text is displayed whenever a matching TTS voice is missing.
-- OSM coverage is thin in some neighbourhoods; the app shows confidence and always reads back.
-- The OSRM demo server and Overpass are best-effort public services (automatic fallback to fixture / bearing cue).
-- **The emergency screen is not connected to any official emergency system.** Always call `112` directly in an emergency.
-- Voice and a 4 m location code are sensitive, so nothing is stored except opt-in alias confirmations snapped to the DIGIPIN cell.
+- Browser STT works best on Chrome/Android; weaker on whispers and some dialects. Typed fallback always available.
+- Tamil and Marathi TTS voices vary by device; text is always displayed as a fallback.
+- OSM coverage is thin in some areas; app shows confidence and always reads back.
+- OSRM demo and Overpass are best-effort public services; fixture fallback activates automatically.
+- **The emergency screen is not connected to any official emergency system. Always call 112 directly.**
+- Marathi and Tamil strings need native-speaker review before final submission.
+- Server STT/TTS only available when `sherpa-onnx` is installable on the platform (linux/amd64, linux/arm64).
 
 ---
 
 *© OpenStreetMap contributors · DIGIPIN by India Post · MIT Licence*
+*MMS Indic voices: CC-BY-NC-4.0 (Meta Research) — non-commercial only*

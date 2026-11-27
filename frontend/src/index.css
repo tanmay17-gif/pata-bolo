@@ -415,6 +415,23 @@ h3 { font-size: var(--text-md);  font-weight: 600; }
   to   { transform: translateY(0);    opacity: 1; }
 }
 
+.pb-pin-drop {
+  animation: pb-drop 220ms var(--ease-out);
+  transform-origin: center;
+}
+@keyframes pb-drop {
+  from { transform: translateY(-10px) scale(0.8); opacity: 0; }
+  to   { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.pb-uncertainty-circle {
+  animation: pb-circle-in 250ms var(--ease-out);
+}
+@keyframes pb-circle-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
 /* ── DIGIPIN display ────────────────────────────────────────────────────── */
 .digipin-code {
   font-family: 'Courier New', Courier, monospace;

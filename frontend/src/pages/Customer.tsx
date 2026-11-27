@@ -2,17 +2,16 @@ import React, { useState, useEffect, useContext, useRef, useCallback } from 'rea
 import { useNavigate } from 'react-router-dom';
 import {
   Mic, MicOff, Volume2, VolumeX, ChevronDown, Share2,
-  Car, AlertCircle, Copy, Check, MapPin, Loader2
+  Car, AlertCircle, Copy, Check, MapPin
 } from 'lucide-react';
 
-import { LangContext, ConfigContext } from '../App';
-import { type Lang } from '../i18n/translations';
-import { STTSession, isSpeechRecognitionSupported, type STTError } from '../voice/stt';
-import { speak, isTTSSupported } from '../voice/tts';
+import { LangContext, ConfigContext, SettingsContext } from '../App';
+import { STTSession, type STTError } from '../voice/stt';
+import { speak } from '../voice/tts';
 import { detectIntent } from '../voice/intents';
 import { startWhisperStream, getLevel, vibrate, type WhisperStream } from '../voice/whisper';
 import { api, type ResolveResponse, type GPS, type Candidate } from '../api';
-import MapView from '../map';
+import MapView, { type MapPoint } from '../map';
 
 type FlowState =
   | 'IDLE'
@@ -27,11 +26,20 @@ type FlowState =
   | 'TEACH'
   | 'DONE';
 
-// ── Loading progress ──────────────────────────────────────────────────────
+// Default anchor (Mumbai fixture) when GPS has not locked yet so map is visible on load
+const DEFAULT_CENTER: GPS = { lat: 19.0760, lng: 72.8777, acc: 100 };
+const FAINT_NEARBY_LANDMARKS: MapPoint[] = [
+  { lat: 19.0764, lng: 72.8775, label: 'Hari Sweets' },
+  { lat: 19.0767, lng: 72.8781, label: 'Neela Mandir' },
+  { lat: 19.0757, lng: 72.8784, label: 'Axis Bank ATM' },
+  { lat: 19.0754, lng: 72.8771, label: 'Sai Hospital' },
+];
+
+// ── Loading progress (3 steps + skeleton) ────────────────────────────────
 function LoadingSteps({ flow }: { flow: FlowState }) {
   const steps = [
     { key: 'PARSING',   label: 'Understanding' },
-    { key: 'RESOLVING', label: 'Searching landmarks' },
+    { key: 'RESOLVING', label: 'Searching landmarks nearby' },
     { key: 'READBACK',  label: 'Placing pin' },
   ];
   const activeIdx = steps.findIndex(s => s.key === flow);
@@ -95,7 +103,7 @@ function WhyThisPin({ result }: { result: ResolveResponse }) {
           ))}
           {result.constraints.length > 0 && (
             <div className="mt-2">
-              Computed from {result.constraints.length} landmark{result.constraints.length > 1 ? 's' : ''}.
+              Estimated from {result.constraints.length} landmark{result.constraints.length > 1 ? 's' : ''} (+/-{result.pin?.radius_m || 20} m).
             </div>
           )}
         </div>
@@ -108,10 +116,18 @@ function WhyThisPin({ result }: { result: ResolveResponse }) {
 export default function CustomerPage() {
   const { lang, t } = useContext(LangContext);
   const config = useContext(ConfigContext);
+  const {
+    helpImproveMap,
+    demoData,
+    privateSpeech,
+    setLastSttMs,
+    modelStates,
+  } = useContext(SettingsContext);
   const navigate = useNavigate();
 
   const [flow, setFlow] = useState<FlowState>('IDLE');
   const [transcript, setTranscript] = useState('');
+  const [textEdited, setTextEdited] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ResolveResponse | null>(null);
@@ -124,7 +140,6 @@ export default function CustomerPage() {
   const [firstSuccess, setFirstSuccess] = useState(
     () => !!localStorage.getItem('pb_first_success')
   );
-  const [demoMode, setDemoMode] = useState(false);
 
   const sttRef = useRef<STTSession | null>(null);
   const whisperRef = useRef<WhisperStream | null>(null);
@@ -132,7 +147,6 @@ export default function CustomerPage() {
   const resultRef = useRef<ResolveResponse | null>(null);
   resultRef.current = result;
 
-  // GPS watcher
   useEffect(() => {
     if (!navigator.geolocation) return;
     const id = navigator.geolocation.watchPosition(
@@ -165,16 +179,18 @@ export default function CustomerPage() {
       localStorage.setItem('pb_first_success', '1');
       setFirstSuccess(true);
     }
-    const spokenDigipin = res.digipin.replace(/-/g, ' … ');
+    const spokenDigipin = res.digipin.replace(/-/g, ' ... ');
     speakOrShow(`DIGIPIN ${spokenDigipin}. Driver ko bhejun?`);
-    try {
-      await api.confirm({
-        pin: { lat: res.pin.lat, lng: res.pin.lng },
-        digipin: res.digipin,
-        aliases: res.parsed.map(p => ({ text: p.text, lang })),
-      });
-    } catch { /* non-fatal */ }
-  }, [lang, firstSuccess, speakOrShow]);
+    if (helpImproveMap) {
+      try {
+        await api.confirm({
+          pin: { lat: res.pin.lat, lng: res.pin.lng },
+          digipin: res.digipin,
+          aliases: res.parsed.map(p => ({ text: p.text, lang })),
+        });
+      } catch { /* non-fatal */ }
+    }
+  }, [lang, helpImproveMap, firstSuccess, speakOrShow]);
 
   const handleTeachSave = useCallback(async (name: string) => {
     const res = resultRef.current;
@@ -201,17 +217,25 @@ export default function CustomerPage() {
 
     setFlow('PARSING');
     setError(null);
-    const activeGps = gpsOverride || gps || (demoMode ? { lat: 19.076, lng: 72.8777, acc: 25 } : null);
+    const activeGps = gpsOverride || gps || (demoData ? { lat: 19.076, lng: 72.8777, acc: 25 } : null);
 
-    setTimeout(() => setFlow('RESOLVING'), 300);
+    setTimeout(() => setFlow('RESOLVING'), 250);
 
     try {
       const res = await api.resolve({
-        transcript: trimmed, lang, gps: activeGps, whisper: whisperMode,
-        use_fixture: demoMode ? true : undefined,
+        transcript: trimmed,
+        lang,
+        gps: activeGps,
+        whisper: whisperMode,
+        use_fixture: demoData ? true : undefined,
       });
       setResult(res);
       setFlow('READBACK');
+
+      if (!firstSuccess && res.pin) {
+        localStorage.setItem('pb_first_success', '1');
+        setFirstSuccess(true);
+      }
 
       if (res.status === 'teach') { setFlow('TEACH'); speakOrShow(t.teachMode); return; }
       if (res.status === 'ambiguous' && res.question) {
@@ -233,7 +257,7 @@ export default function CustomerPage() {
       setError('Could not find pin. Try again.');
       setFlow('IDLE');
     }
-  }, [lang, gps, whisperMode, demoMode, t, navigate, speakOrShow]);
+  }, [lang, gps, whisperMode, demoData, firstSuccess, t, navigate, speakOrShow]);
 
   const pickCandidatePin = useCallback(async (cand: Candidate) => {
     try {
@@ -256,22 +280,72 @@ export default function CustomerPage() {
     }
   }, [lang, speakOrShow]);
 
+  const getDriverUrl = useCallback(async (dp: string): Promise<string> => {
+    try {
+      const signed = await api.signLink(dp, lang, transcript);
+      return `${window.location.origin}${signed.path}`;
+    } catch {
+      const phraseParam = transcript ? `&t=${encodeURIComponent(transcript)}` : '';
+      return `${window.location.origin}/d/${encodeURIComponent(dp)}?l=${lang}${phraseParam}`;
+    }
+  }, [lang, transcript]);
+
+  const handleShare = useCallback(async () => {
+    const res = resultRef.current;
+    if (!res?.pin || !res?.digipin) return;
+    const { lat, lng } = res.pin;
+    const dp = res.digipin;
+    const driverUrl = await getDriverUrl(dp);
+    const text = `${dp}\nhttps://maps.google.com/?q=${lat},${lng}\nDriver: ${driverUrl}`;
+    if (navigator.share) {
+      navigator.share({ title: 'Pata Bolo Location', text }).catch(() => {
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+      });
+    } else {
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    }
+  }, [getDriverUrl]);
+
+  const handleOpenDriverLink = useCallback(async () => {
+    const dp = resultRef.current?.digipin;
+    if (!dp) return;
+    try {
+      const signed = await api.signLink(dp, lang, transcript);
+      navigate(signed.path);
+    } catch {
+      navigate(`/d/${encodeURIComponent(dp)}?l=${lang}&t=${encodeURIComponent(transcript)}`);
+    }
+  }, [lang, transcript, navigate]);
+
   const startListening = useCallback(async (mode: 'address' | 'confirm' | 'teach' | 'disambiguate' = 'address') => {
     setError(null);
     setFlow('LISTENING');
     setInterimTranscript('');
 
-    try {
-      const ws = await startWhisperStream();
-      whisperRef.current = ws;
-      levelTimer.current = window.setInterval(() => setLevel(getLevel(ws.analyser)), 80);
-      if (whisperMode) vibrate(50);
-    } catch { /* getUserMedia denied — still allow STT */ }
+    const serverReady = modelStates?.[lang]?.stt?.state === 'ready' || config.stt === 'server';
 
-    sttRef.current = new STTSession(lang, whisperMode);
+    // When using browser STT, start whisperStream separately for the live level ring
+    if (!serverReady && !privateSpeech) {
+      try {
+        const ws = await startWhisperStream();
+        whisperRef.current = ws;
+        levelTimer.current = window.setInterval(() => setLevel(getLevel(ws.analyser)), 80);
+        if (whisperMode) vibrate(50);
+      } catch { /* getUserMedia denied */ }
+    } else if (whisperMode) {
+      vibrate(50);
+    }
+
+    sttRef.current = new STTSession(lang, whisperMode, {
+      preferServer: serverReady,
+      privateOnly: privateSpeech,
+    });
+
     sttRef.current.start({
       onStart: () => setFlow('LISTENING'),
+      onLevel: lv => setLevel(lv),
       onResult: res => {
+        if (typeof res.ms === 'number') setLastSttMs(res.ms);
         setInterimTranscript(res.transcript);
         if (!res.final) return;
         stopListening();
@@ -296,16 +370,17 @@ export default function CustomerPage() {
         if (mode === 'teach') { handleTeachSave(text); return; }
 
         setTranscript(text);
+        setTextEdited(false);
         resolveTranscript(text);
       },
-      onError: (err: STTError) => {
+      onError: (err: STTError, msg: string) => {
         stopListening();
         const msgs: Record<STTError, string> = {
           'no-speech': t.noSpeech,
           'audio-capture': t.notAllowed,
           'not-allowed': t.notAllowed,
           'network': t.networkError,
-          'unsupported': 'Speech recognition not available — type below.',
+          'unsupported': msg || 'Speech recognition not available — type below.',
           'unknown': 'Could not hear clearly. Try again or type below.',
         };
         setError(msgs[err] || msgs.unknown);
@@ -313,24 +388,7 @@ export default function CustomerPage() {
       },
       onEnd: () => stopListening(),
     });
-  }, [lang, whisperMode, stopListening, resolveTranscript, navigate, t, handleConfirm, handleTeachSave, pickCandidatePin, speakOrShow]);
-
-  const handleShare = useCallback(() => {
-    const res = resultRef.current;
-    if (!res?.pin || !res?.digipin) return;
-    const { lat, lng } = res.pin;
-    const dp = res.digipin;
-    const phraseParam = transcript ? `&t=${encodeURIComponent(transcript)}` : '';
-    const driverUrl = `${window.location.origin}/d/${encodeURIComponent(dp)}?l=${lang}${phraseParam}`;
-    const text = `${dp}\nhttps://maps.google.com/?q=${lat},${lng}\nDriver link: ${driverUrl}`;
-    if (navigator.share) {
-      navigator.share({ title: 'Pata Bolo Location', text }).catch(() => {
-        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
-      });
-    } else {
-      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
-    }
-  }, [lang, transcript]);
+  }, [lang, whisperMode, privateSpeech, config.stt, modelStates, setLastSttMs, stopListening, resolveTranscript, navigate, t, handleConfirm, handleShare, handleTeachSave, pickCandidatePin, speakOrShow]);
 
   const handleCopyDigipin = useCallback(() => {
     if (!result?.digipin) return;
@@ -341,95 +399,86 @@ export default function CustomerPage() {
   }, [result]);
 
   const isLoading = flow === 'PARSING' || flow === 'RESOLVING';
-  const showResult = result?.pin && (
-    flow === 'READBACK' || flow === 'CONFIRMED' || flow === 'SHARE_OFFER' || flow === 'DONE'
+  const showResult = Boolean(
+    result?.pin && (flow === 'READBACK' || flow === 'CONFIRMED' || flow === 'SHARE_OFFER' || flow === 'DONE')
   );
 
-  // Sample phrase list (from config)
-  const samplePhrases = t.samplePhrases?.slice(0, 3) || [];
+  // Degraded state check (inline notice shown ONLY when degraded)
+  const sttModelState = modelStates?.[lang]?.stt?.state;
+  const degradedReason = demoData
+    ? 'Using offline demo data (Mumbai)'
+    : sttModelState === 'downloading'
+    ? 'Speech model downloading — using browser speech meanwhile'
+    : privateSpeech && sttModelState !== 'ready'
+    ? 'On-device speech model unavailable for this language — type instead'
+    : null;
+
+  const mapCenterPin = result?.pin
+    ? result.pin
+    : gps
+    ? { lat: gps.lat, lng: gps.lng, radius_m: Math.min(80, Math.round(gps.acc)) }
+    : { lat: DEFAULT_CENTER.lat, lng: DEFAULT_CENTER.lng, radius_m: 0 };
+
+  const examplePhrase = t.samplePhrases?.[0] || 'Hari Sweets ke saamne';
 
   return (
     <div>
-      {/* Map fills top half */}
-      <div className="map-top" aria-label="Map showing your location">
-        {(gps || result?.pin) ? (
-          <MapView
-            pin={result?.pin || { lat: gps!.lat, lng: gps!.lng, radius_m: 50 }}
-            constraints={result?.constraints || []}
-            candidates={result?.candidates || []}
-            onMapClick={(lat, lng) => {
-              const tappedGps: GPS = { lat, lng, acc: 30 };
-              setGps(tappedGps);
-              if (transcript.trim()) resolveTranscript(transcript, tappedGps);
-            }}
-          />
-        ) : (
-          <div
-            style={{
-              height: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--muted)',
-              fontSize: 'var(--text-sm)',
-              flexDirection: 'column',
-              gap: 'var(--sp-2)',
-            }}
-          >
-            <MapPin size={28} color="var(--muted)" />
-            <span>Allow location or tap map to set area</span>
-          </div>
-        )}
+      {/* Live map fills top half immediately on load */}
+      <div className="map-top" aria-label="Live neighbourhood map">
+        <MapView
+          variant="hero"
+          pin={mapCenterPin}
+          constraints={result?.constraints || []}
+          candidates={result?.candidates || []}
+          faintLandmarks={result?.pin ? undefined : FAINT_NEARBY_LANDMARKS}
+          onMapClick={(lat, lng) => {
+            const tappedGps: GPS = { lat, lng, acc: 30 };
+            setGps(tappedGps);
+            if (transcript.trim()) resolveTranscript(transcript, tappedGps);
+          }}
+        />
       </div>
 
-      {/* Main content area */}
-      <div style={{ padding: 'var(--sp-4)' }}>
-        {/* Degraded notice */}
-        {config.demo && (
-          <div className="inline-notice mb-4">
+      {/* Main thumb-zone controls */}
+      <div className="p-4">
+        {degradedReason && (
+          <div className="inline-notice mb-4" role="status">
             <AlertCircle aria-hidden="true" />
-            Using offline demo data (Mumbai)
+            <span>{degradedReason}</span>
           </div>
         )}
 
-        {/* Prompt line + example phrase */}
-        <p className="text-sm text-muted" style={{ marginBottom: 'var(--sp-2)' }}>
-          {t.tagline}
-        </p>
-        {samplePhrases[0] && flow === 'IDLE' && !showResult && (
-          <div className="overflow-x-auto" style={{ marginBottom: 'var(--sp-4)', paddingBottom: 4 }}>
-            <div className="flex gap-2">
-              {samplePhrases.map(phrase => (
-                <button
-                  key={phrase}
-                  className="sample-chip"
-                  onClick={() => { setTranscript(phrase); resolveTranscript(phrase); }}
-                  aria-label={`Try: ${phrase}`}
-                >
-                  {phrase}
-                </button>
-              ))}
-            </div>
+        {/* Specific prompt line + single tappable example phrase */}
+        {!showResult && (
+          <div className="mb-4">
+            <p className="text-sm text-muted">{t.tagline}</p>
+            {flow === 'IDLE' && (
+              <button
+                className="sample-chip mt-2"
+                onClick={() => {
+                  setTranscript(examplePhrase);
+                  setTextEdited(false);
+                  resolveTranscript(examplePhrase);
+                }}
+              >
+                {examplePhrase}
+              </button>
+            )}
           </div>
         )}
 
-        {/* Mic + controls in thumb zone */}
-        <div
-          className="flex items-center justify-center gap-4 mt-3"
-          style={{ marginBottom: 'var(--sp-4)' }}
-        >
-          {/* Whisper toggle */}
+        {/* Mic dominant in thumb zone + whisper toggle beside it */}
+        <div className="flex items-center justify-center gap-4 mt-2 mb-4">
           <button
             className={`whisper-toggle${whisperMode ? ' on' : ''}`}
             onClick={() => setWhisperMode(w => !w)}
             aria-pressed={whisperMode}
-            aria-label={whisperMode ? 'Whisper mode on — tap to turn off' : 'Turn on whisper mode'}
+            aria-label={whisperMode ? 'Whisper mode on' : 'Turn on whisper mode'}
           >
             {whisperMode ? <MicOff size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
-            {whisperMode ? 'Whisper' : 'Normal'}
+            <span>{t.whisperMode}</span>
           </button>
 
-          {/* Mic button — dominant */}
           <button
             className={`mic-btn${flow === 'LISTENING' ? ' listening' : ''}`}
             onClick={() => {
@@ -439,9 +488,8 @@ export default function CustomerPage() {
             aria-label={flow === 'LISTENING' ? 'Stop listening' : t.tapMicToStart}
             aria-pressed={flow === 'LISTENING'}
             style={{
-              // Ring driven by real input level when listening
-              boxShadow: flow === 'LISTENING' && level > 0.1
-                ? `0 0 0 ${Math.round(level * 20)}px rgba(220,38,38,${level * 0.4})`
+              boxShadow: flow === 'LISTENING' && level > 0.05
+                ? `0 0 0 ${Math.round(4 + level * 18)}px rgba(220,38,38,${0.18 + level * 0.35})`
                 : undefined,
             }}
           >
@@ -451,13 +499,11 @@ export default function CustomerPage() {
             }
           </button>
 
-          {/* Mute TTS toggle (whisper mode) */}
           <button
             className="btn-icon"
             onClick={() => setMuteTts(m => !m)}
             aria-pressed={muteTts}
             aria-label={muteTts ? 'Unmute voice output' : 'Mute voice output'}
-            title={muteTts ? 'Voice muted' : 'Voice on'}
           >
             {muteTts
               ? <VolumeX size={20} color="var(--red)" aria-hidden="true" />
@@ -466,48 +512,39 @@ export default function CustomerPage() {
           </button>
         </div>
 
-        {/* Level meter (listening) */}
+        {/* Real input level meter when listening */}
         {flow === 'LISTENING' && (
-          <div style={{ marginBottom: 'var(--sp-3)' }}>
+          <div className="mb-4">
             <div className="level-meter">
               <div className="level-meter-fill" style={{ width: `${Math.round(level * 100)}%` }} />
             </div>
             <p className="mic-hint mt-2" aria-live="polite" aria-atomic="true">
-              {t.listening}
+              {interimTranscript || t.listening}
             </p>
           </div>
         )}
 
-        {/* First-use hint */}
+        {/* Single hint line under mic until first success */}
         {!firstSuccess && flow === 'IDLE' && !showResult && (
-          <p className="mic-hint mb-3">
-            Tap the mic and describe a nearby landmark in your language
+          <p className="mic-hint mb-4">
+            Tap the mic and name a nearby shop, temple, or chowk
           </p>
         )}
 
-        {/* Loading steps */}
-        {isLoading && <LoadingSteps flow={flow} />}
+        {/* 3-step loading progress + skeleton */}
         {isLoading && (
-          <div style={{ padding: 'var(--sp-3)', borderRadius: 'var(--r-md)', background: 'var(--border)' }}>
-            <div className="skeleton" style={{ width: '70%', marginBottom: 8 }} />
-            <div className="skeleton" style={{ width: '50%' }} />
+          <div>
+            <LoadingSteps flow={flow} />
+            <div className="card">
+              <div className="skeleton" style={{ width: '70%', marginBottom: 8 }} />
+              <div className="skeleton" style={{ width: '45%' }} />
+            </div>
           </div>
         )}
 
-        {/* Interim transcript */}
-        {flow === 'LISTENING' && interimTranscript && (
-          <p
-            className="text-sm text-muted mt-2"
-            aria-live="polite"
-            style={{ fontStyle: 'italic' }}
-          >
-            {interimTranscript}
-          </p>
-        )}
-
-        {/* Type instead */}
+        {/* Typing behind "Type instead" text button; "Find my pin" shown ONLY if edited */}
         {flow !== 'LISTENING' && !showResult && !isLoading && (
-          <div className="mt-3">
+          <div className="mt-2">
             {!showTypeInput ? (
               <button className="btn-ghost" onClick={() => setShowTypeInput(true)}>
                 Type instead
@@ -517,15 +554,21 @@ export default function CustomerPage() {
                 <textarea
                   className="transcript-box"
                   value={transcript}
-                  onChange={e => setTranscript(e.target.value)}
-                  placeholder="Hari Sweets ke saamne hoon, neele mandir ke peeche…"
+                  onChange={e => {
+                    setTranscript(e.target.value);
+                    setTextEdited(true);
+                  }}
+                  placeholder={examplePhrase}
                   rows={2}
                   aria-label="Type address description"
                 />
-                {transcript.trim() && (
+                {textEdited && transcript.trim() && (
                   <button
                     className="btn btn-primary w-full mt-2"
-                    onClick={() => resolveTranscript(transcript)}
+                    onClick={() => {
+                      setTextEdited(false);
+                      resolveTranscript(transcript);
+                    }}
                   >
                     <MapPin size={16} aria-hidden="true" />
                     Find my pin
@@ -562,7 +605,7 @@ export default function CustomerPage() {
                   onClick={() => pickCandidatePin({ name: opt.label, lat: opt.lat, lng: opt.lng, score: 0.85, source: 'disambiguated' })}
                 >
                   <MapPin size={16} aria-hidden="true" />
-                  {opt.label}
+                  <span>{opt.label}</span>
                 </button>
               ))}
             </div>
@@ -589,14 +632,12 @@ export default function CustomerPage() {
           </div>
         )}
 
-        {/* Result bottom sheet */}
+        {/* Result: ONE bottom sheet, no nested cards */}
         {showResult && result && (
           <div className="bottom-sheet mt-3" role="region" aria-label="Location result">
-
-            {/* Readback */}
             <p
-              className="font-bold"
-              style={{ fontSize: 'var(--text-lg)', lineHeight: 'var(--lh-body)', marginBottom: 'var(--sp-3)' }}
+              className="font-bold mb-3"
+              style={{ fontSize: 'var(--text-lg)', lineHeight: 'var(--lh-body)' }}
               aria-live="polite"
             >
               {result.readback?.text}
@@ -605,7 +646,6 @@ export default function CustomerPage() {
               <p className="text-sm text-muted mb-3">{result.readback.roman}</p>
             )}
 
-            {/* DIGIPIN */}
             <div className="flex items-center justify-between gap-3 mb-4">
               <span className="digipin-code" aria-label={`DIGIPIN: ${result.digipin}`}>
                 {result.digipin}
@@ -613,8 +653,8 @@ export default function CustomerPage() {
               <button
                 className="btn btn-secondary"
                 onClick={handleCopyDigipin}
-                aria-label={copiedDigipin ? 'Copied!' : 'Copy DIGIPIN'}
-                style={{ minWidth: 72 }}
+                aria-label={copiedDigipin ? 'Copied' : 'Copy DIGIPIN'}
+                style={{ minWidth: 80 }}
               >
                 {copiedDigipin
                   ? <><Check size={16} aria-hidden="true" /> Copied</>
@@ -623,63 +663,47 @@ export default function CustomerPage() {
               </button>
             </div>
 
-            {/* Confidence */}
             <ConfidenceBar confidence={result.confidence} />
 
-            {/* Why this pin */}
             <div className="mt-3">
               <WhyThisPin result={result} />
             </div>
 
-            {/* Privacy note */}
             <p className="text-xs text-muted mt-3" style={{ lineHeight: 1.5 }}>
               Anyone with this link can see this location.
             </p>
 
-            {/* Action buttons */}
             <div className="flex flex-col gap-2 mt-4">
-              {flow === 'READBACK' && (
-                <>
-                  <button
-                    className="btn btn-primary w-full"
-                    onClick={() => handleConfirm()}
-                    aria-label="Confirm this location"
-                  >
-                    <Check size={18} aria-hidden="true" />
-                    {t.confirm}
-                  </button>
-                  <button
-                    className="btn btn-secondary w-full"
-                    onClick={() => {
-                      if (result.candidates.length > 1) {
-                        setFlow('CORRECTING');
-                        speakOrShow('Kaun sa landmark galat hai?');
-                      } else { setFlow('IDLE'); setResult(null); setTranscript(''); }
-                    }}
-                  >
-                    {t.retry}
-                  </button>
-                </>
-              )}
+              <button
+                className="btn btn-primary w-full"
+                onClick={handleShare}
+                aria-label="Share with driver"
+              >
+                <Share2 size={18} aria-hidden="true" />
+                Share with driver
+              </button>
 
-              {(flow === 'SHARE_OFFER' || flow === 'CONFIRMED') && (
-                <>
-                  <button
-                    className="btn btn-primary w-full"
-                    onClick={handleShare}
-                    aria-label="Share location with driver"
-                  >
-                    <Share2 size={18} aria-hidden="true" />
-                    {t.sendWhatsApp}
-                  </button>
-                  <button
-                    className="btn btn-secondary w-full"
-                    onClick={() => navigate(`/d/${encodeURIComponent(result.digipin || '')}?l=${lang}&t=${encodeURIComponent(transcript)}`)}
-                  >
-                    <Car size={18} aria-hidden="true" />
-                    {t.driverLink}
-                  </button>
-                </>
+              {flow === 'READBACK' ? (
+                <button
+                  className="btn btn-secondary w-full"
+                  onClick={() => {
+                    if (result.candidates.length > 1) {
+                      setFlow('CORRECTING');
+                      speakOrShow('Kaun sa landmark galat hai?');
+                    } else {
+                      setFlow('IDLE');
+                      setResult(null);
+                      setTranscript('');
+                    }
+                  }}
+                >
+                  Not right?
+                </button>
+              ) : (
+                <button className="btn btn-secondary w-full" onClick={handleOpenDriverLink}>
+                  <Car size={18} aria-hidden="true" />
+                  {t.driverLink}
+                </button>
               )}
             </div>
           </div>
@@ -700,7 +724,10 @@ export default function CustomerPage() {
               <button
                 className="btn btn-primary"
                 style={{ flex: 1 }}
-                onClick={e => handleTeachSave((e.currentTarget.previousElementSibling as HTMLInputElement)?.value || '')}
+                onClick={e => {
+                  const input = e.currentTarget.parentElement?.previousElementSibling as HTMLInputElement | null;
+                  handleTeachSave(input?.value || '');
+                }}
               >
                 Save
               </button>
