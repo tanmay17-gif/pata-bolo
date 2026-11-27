@@ -12,6 +12,7 @@ export interface ResolveRequest {
   gps?: GPS | null;
   whisper?: boolean;
   area_hint?: string;
+  use_fixture?: boolean;
 }
 
 export interface Candidate {

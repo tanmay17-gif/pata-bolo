@@ -99,6 +99,7 @@ export default function CustomerPage() {
   const [teachName, setTeachName] = useState('');
   const [copiedDigipin, setCopiedDigipin] = useState(false);
   const [helpImproveMap, setHelpImproveMap] = useState(true);
+  const [demoMode, setDemoMode] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(() => !localStorage.getItem('pb_onboarded'));
 
   const sttRef = useRef<STTSession | null>(null);
@@ -203,12 +204,14 @@ export default function CustomerPage() {
 
     setFlow('RESOLVING');
     setError(null);
+    const activeGps = gpsOverride || gps || (demoMode ? { lat: 19.0760, lng: 72.8777, acc: 25 } : null);
     try {
       const res = await api.resolve({
         transcript: trimmed,
         lang,
-        gps: gpsOverride || gps,
+        gps: activeGps,
         whisper: whisperMode,
+        use_fixture: demoMode ? true : undefined,
       });
       setResult(res);
 
@@ -491,6 +494,10 @@ export default function CustomerPage() {
         <label className="flex items-center gap-8 text-sm text-muted" style={{ cursor: 'pointer' }}>
           <input type="checkbox" checked={helpImproveMap} onChange={e => setHelpImproveMap(e.target.checked)} />
           Help improve the map
+        </label>
+        <label className="flex items-center gap-8 text-sm text-muted" style={{ cursor: 'pointer' }}>
+          <input type="checkbox" checked={demoMode} onChange={e => setDemoMode(e.target.checked)} />
+          📦 Demo fixture mode
         </label>
       </div>
 

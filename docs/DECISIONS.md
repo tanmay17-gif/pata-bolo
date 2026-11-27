@@ -12,35 +12,40 @@ This document records decisions made during the Pata Bolo hackathon build.
 Chose FastAPI + React in one Docker container (multi-stage build). Avoids the complexity of service orchestration for a hackathon prototype. OSRM and Overpass are accessed as free public APIs.
 
 **D2: SQLite for memory**
-SQLite with aiosqlite was chosen over Postgres to keep the stack minimal. The DB file is in a Docker volume at `/app/data/patabolo.db`.
+SQLite with aiosqlite was chosen over Postgres to keep the stack minimal. The DB file defaults to `/app/data/patabolo.db` in Docker and `./data/patabolo.db` locally so local dev/tests work without root permissions.
 
 **D3: Rule-based parser as primary**
 The spec requires rules to pass golden tests with LLM off. The LLM adapter is an optional enhancement that validates its output against the same Pydantic schema.
 
 **D4: digipinpy for DIGIPIN**
-Using the official `digipinpy` package rather than reimplementing, as specified. Encoded/decoded results are tested to round-trip within 5m.
+Using the official `digipinpy` package (installed via PyPI `digipinpy>=1.7.0`, imported as `digipin`) rather than reimplementing. Formatted DIGIPINs (`39J-49L-L8T4`) are stripped of hyphens before decoding since `digipin.decode` expects the 10-character unhyphenated code.
 
 **D5: Web Speech API (browser-side STT/TTS)**
-No server-side STT in Phase 0–4. `faster-whisper` is a stretch goal. This keeps the app key-free and fast to deploy.
+No server-side STT in Phases 0–5 (`faster-whisper` remains a stretch goal). Keeps the app key-free and fast to deploy.
 
 **D6: Leaflet for maps**
-Plain Leaflet (no Mapbox, no Google Maps), using free OSM tiles. Satisfies the "no keys needed" requirement.
+Plain Leaflet using free OSM tiles. Satisfies the "no keys needed" requirement.
 
 **D7: React Router for SPA routing**
-Used `react-router-dom` v6 for client-side routing (`/d/:digipin`, `/emergency`, etc.). The FastAPI backend has an SPA fallback that serves `index.html` for all non-API paths.
+Used `react-router-dom` v6 for client-side routing (`/d/:digipin`, `/memory`, `/emergency`). FastAPI serves `/app/static` (or local `frontend/dist`) and falls back to `index.html` for non-API routes while returning 404 on unknown `/api/*` paths.
 
-**D8: Confidence threshold whisper**
-Lowered to 0.4 in whisper mode (spec §5). Normal threshold is 0.5. The UI always shows a read-back regardless of mode.
+### 2026-11-27 — Phases 1 to 5
 
-**D9: Overpass mirror order**
-Tried overpass-api.de first (most reliable), then kumi.systems, then private.coffee. 10 s timeout each. Cache for 24 h by geohash-7 approximation.
+**D8: Proper name preservation vs colour stripping**
+"Hari" is both an inflected Hindi word for green and a very common Indian proper noun (e.g. "Hari Sweets"). Only `hara`/`hare`/`हरा` are treated as green so proper names like "Hari Sweets" are never stripped.
 
-**D10: No secrets committed**
-`.env.example` documents all optional keys. `.gitignore` excludes `.env` and the SQLite DB file.
+**D9: Segment-level road projection & hypothesis product**
+Landmarks project onto the closest point on nearby OSM highway segments rather than only road nodes, per-landmark. Ambiguous `front_or_opposite` ("saamne") expands into 2 hypotheses (`+15m` and `+35m`), and up to 8 combinations are evaluated with `1/sigma^2` and `1/acc^2` inverse-variance weights.
+
+**D10: `aiosqlite` connection lifecycle**
+Because `await aiosqlite.connect(...)` already starts the background worker thread, entering `async with db:` afterward raises `RuntimeError: threads can only be started once`. Explicit `await db.commit()` and `finally: await db.close()` are used cleanly.
+
+**D11: No secrets committed**
+`.env.example` documents all optional keys. `.gitignore` excludes `.env`, `.venv/`, `node_modules/`, `frontend/dist/`, and SQLite DB files.
 
 ---
 
 ## Ambiguities resolved by simplest option
 
-- "Third deliverable" in submission: assumed to be the demo video or a live link. Will clarify with organisers.
-- Marathi parser: markers added per spec §6; native speaker verification is a post-hackathon task. The UI notes this honestly.
+- "Third deliverable" in submission: placeholder note retained in `PATA_BOLO_BUILD_SPEC.md` for team confirmation.
+- Marathi & Tamil strings: implemented with lexicon + native-script i18n templates; native speaker verification recommended before final submission.

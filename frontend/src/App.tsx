@@ -36,14 +36,15 @@ function Nav() {
   ];
 
   return (
-    <nav className="bottom-nav">
+    <nav className="bottom-nav" aria-label="Main navigation">
       {items.map(item => (
         <button
           key={item.path}
           className={`nav-item${path === item.path ? ' active' : ''}`}
+          aria-current={path === item.path ? 'page' : undefined}
           onClick={() => navigate(item.path)}
         >
-          <span className="nav-icon">{item.icon}</span>
+          <span className="nav-icon" aria-hidden="true">{item.icon}</span>
           <span>{item.label}</span>
         </button>
       ))}
