@@ -6,9 +6,10 @@ from typing import Optional
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from backend.app.config import settings
+from backend.app.llm import llm_parse
 from backend.app.parser import parse_transcript
 from backend.app.resolver import resolve_location
-from backend.app.config import settings
 
 router = APIRouter()
 
@@ -29,7 +30,12 @@ class ResolveRequest(BaseModel):
 
 @router.post("/resolve")
 async def resolve(req: ResolveRequest) -> dict:
-    parsed = parse_transcript(req.transcript, req.lang)
+    parsed = None
+    if settings.has_llm:
+        parsed = await llm_parse(req.transcript, req.lang)
+    if not parsed:
+        parsed = parse_transcript(req.transcript, req.lang)
+
     result = await resolve_location(
         parsed=parsed,
         gps=req.gps.model_dump() if req.gps else None,

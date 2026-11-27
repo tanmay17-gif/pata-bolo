@@ -23,62 +23,88 @@ with _LEXICON_PATH.open(encoding="utf-8") as _f:
 
 # ── Filler words to strip ────────────────────────────────────────────────────
 _FILLERS = [
-    r"\bmain\b", r"\bhoon\b", r"\byahan\b", r"\bI'm\b", r"\bI am\b",
-    r"\bmee\b", r"\bmi\b", r"\baahein\b", r"\bahe\b",   # Marathi
-    r"\bnaan\b", r"\birukken\b", r"\birukkaen\b",        # Tamil
-    r"\bमैं\b", r"\bहूँ\b", r"\bयहाँ\b", r"\bमी\b", r"\bआहे\b",
+    r"\bmain\b", r"\bmein\b(?=\s*$)", r"\bhoon\b", r"\bhu\b", r"\byahan\b",
+    r"\bkhada\b", r"\bkhadi\b", r"\bhai\b", r"\bhain\b",
+    r"\bi'm\b", r"\bi am\b", r"\bwe are\b", r"\bhere\b",
+    r"\bmee\b", r"\bmi\b", r"\baahe\b", r"\bahe\b", r"\baahein\b",
+    r"\bnaan\b", r"\birukken\b", r"\birukkaen\b", r"\birukiren\b",
+    r"\bमैं\b", r"\bहूँ\b", r"\bहूं\b", r"\bयहाँ\b", r"\bयहां\b", r"\bहैं\b", r"\bहै\b",
+    r"\bमी\b", r"\bआहे\b",
+    r"\bநான்\b", r"\bஇருக்கேன்\b", r"\bஇருக்கிறேன்\b",
     r"\bat\b",
 ]
 _FILLER_RE = re.compile("|".join(_FILLERS), re.IGNORECASE | re.UNICODE)
 
+# Words that look like "<word> mein" but are NOT area names
+_NON_AREA_WORDS = {
+    "bagal", "gali", "pass", "paas", "beech", "andar", "baad", "saamne", "peeche",
+    "front", "back", "side", "bazaar", "market", "बगल", "गली", "पास", "अंदर",
+}
+
 # ── Category keywords ────────────────────────────────────────────────────────
 _CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
     ("place_of_worship", [
-        "mandir", "temple", "kovil", "koil", "masjid", "mosque",
-        "church", "gurudwara", "dargah", "मंदिर", "मस्जिद", "गुरुद्वारा",
+        "mandir", "mandira", "temple", "kovil", "koil", "masjid", "mosque",
+        "church", "gurudwara", "dargah", "मंदिर", "मंदिरा", "मस्जिद", "गुरुद्वारा",
         "கோவில்", "மசூதி",
     ]),
     ("school", [
-        "school", "vidyalaya", "शाळा", "शाला", "स्कूल", "பள்ளி", "school",
+        "school", "vidyalaya", "शाळा", "शाळे", "शाला", "स्कूल", "பள்ளி",
     ]),
     ("hospital", [
         "hospital", "dawakhana", "clinic", "nursing home", "अस्पताल",
-        "दवाखाना", "மருத்துவமனை",
+        "दवाखाना", "हॉस्पिटल", "மருத்துவமனை", "ஆஸ்பத்திரி",
     ]),
     ("fuel_station", [
         "petrol pump", "petrol station", "fuel station", "pump",
-        "பெட்ரோல்",
+        "पेट्रोल पंप", "பெட்ரோல்",
     ]),
     ("bank", ["bank", "atm", "बैंक", "बँक", "வங்கி"]),
     ("bus_stop", [
-        "bus stand", "bus stop", "station", "bus adda", "बस स्टैंड",
-        "பஸ் ஸ்டாண்ட்",
+        "bus stand", "bus stop", "railway station", "metro station", "station",
+        "bus adda", "बस स्टैंड", "बस स्टॉप", "स्टेशन", "பஸ் ஸ்டாண்ட்",
     ]),
     ("intersection", [
-        "chowk", "circle", "naka", "tiraha", "chahuraaha", "चौक", "नाका",
+        "chowk", "circle", "naka", "tiraha", "chauraha", "चौक", "नाका",
     ]),
-    ("bakery", ["bakery", "bakers", "bread"]),
+    ("bakery", ["bakery", "bakers", "बेकरी"]),
     ("sweets", ["sweets", "mithai", "मिठाई"]),
-    ("pharmacy", ["medical", "pharmacy", "chemist", "dawai", "दवाई"]),
-    ("tea_shop", ["chai", "tea", "चाय"]),
+    ("pharmacy", ["medical", "pharmacy", "chemist", "dawai", "दवाई", "मेडिकल"]),
+    ("tea_shop", ["chai", "tea stall", "चाय"]),
     ("grocery", ["kirana", "grocery", "general store", "किराना"]),
     ("paan_shop", ["paan", "pan shop", "पान"]),
 ]
 
 # ── Colour/size hints ────────────────────────────────────────────────────────
+# Note: avoid stripping "hari" because Hari is a common proper name (e.g. Hari Sweets).
 _COLOUR_WORDS = {
-    "neela": "blue", "blue": "blue", "नीला": "blue", "नीली": "blue",
-    "laal": "red", "red": "red", "लाल": "red",
-    "hara": "green", "green": "green", "हरा": "green",
-    "peela": "yellow", "yellow": "yellow", "पीला": "yellow",
+    "neela": "blue", "neele": "blue", "neeli": "blue", "blue": "blue",
+    "नीला": "blue", "नीले": "blue", "नीली": "blue",
+    "laal": "red", "lal": "red", "red": "red", "लाल": "red",
+    "hara": "green", "hare": "green", "green": "green", "हरा": "green",
+    "peela": "yellow", "peele": "yellow", "peeli": "yellow", "yellow": "yellow",
+    "पीला": "yellow", "पीले": "yellow", "पीली": "yellow",
     "safed": "white", "white": "white", "सफेद": "white",
-    "kala": "black", "black": "black", "काला": "black",
-    "narangi": "orange", "orange": "orange",
+    "kala": "black", "kale": "black", "kali": "black", "black": "black",
+    "काला": "black", "काले": "black", "काली": "black",
+    "narangi": "orange", "orange": "orange", "नारंगी": "orange",
 }
 _SIZE_WORDS = {
-    "bada": "big", "big": "big", "बड़ा": "big",
-    "chota": "small", "small": "small", "छोटा": "small",
-    "purana": "old", "old": "old", "पुराना": "old",
+    "bada": "big", "bade": "big", "badi": "big", "big": "big",
+    "बड़ा": "big", "बड़े": "big", "बड़ी": "big",
+    "chota": "small", "chote": "small", "choti": "small", "small": "small",
+    "छोटा": "small", "छोटे": "small", "छोटी": "small",
+    "purana": "old", "purane": "old", "purani": "old", "old": "old",
+    "पुराना": "old", "पुराने": "old", "पुरानी": "old",
+}
+
+_ORDINAL_MAP = {
+    "ground": 0, "g": 0,
+    "pehla": 1, "pehli": 1, "pahla": 1, "pahli": 1, "first": 1, "1st": 1, "1": 1, "एक": 1,
+    "doosra": 2, "doosri": 2, "dusra": 2, "dusri": 2, "second": 2, "2nd": 2, "2": 2, "दो": 2,
+    "teesra": 3, "teesri": 3, "tisra": 3, "tisri": 3, "third": 3, "3rd": 3, "3": 3, "तीन": 3,
+    "chautha": 4, "chauthi": 4, "fourth": 4, "4th": 4, "4": 4,
+    "paanchva": 5, "paanchvi": 5, "fifth": 5, "5th": 5, "5": 5,
 }
 
 
@@ -108,47 +134,78 @@ def _infer_category(text: str) -> Optional[str]:
     return None
 
 
+def _strip_word(text: str, word: str) -> str:
+    """Strip whole word (ASCII or Unicode) safely."""
+    pattern = r"(?<!\w)" + re.escape(word) + r"(?!\w)"
+    return re.sub(pattern, " ", text, flags=re.IGNORECASE | re.UNICODE)
+
+
 def _extract_hints(text: str) -> tuple[dict, str]:
     """Return (hints_dict, cleaned_text)."""
     hints: dict = {}
-    tl = text.lower()
     for word, colour in _COLOUR_WORDS.items():
-        if word in tl:
+        pattern = r"(?<!\w)" + re.escape(word) + r"(?!\w)"
+        if re.search(pattern, text, flags=re.IGNORECASE | re.UNICODE):
             hints["color"] = colour
-            text = re.sub(re.escape(word), "", text, flags=re.IGNORECASE)
+            text = _strip_word(text, word)
     for word, size in _SIZE_WORDS.items():
-        if word in tl:
+        pattern = r"(?<!\w)" + re.escape(word) + r"(?!\w)"
+        if re.search(pattern, text, flags=re.IGNORECASE | re.UNICODE):
             hints["size"] = size
-            text = re.sub(re.escape(word), "", text, flags=re.IGNORECASE)
-    return hints, text.strip()
+            text = _strip_word(text, word)
+    return hints, re.sub(r"\s+", " ", text).strip()
+
+
+def _parse_ordinal(token: str) -> int | str:
+    t = token.lower().strip()
+    if t in _ORDINAL_MAP:
+        return _ORDINAL_MAP[t]
+    m = re.search(r"\d+", t)
+    if m:
+        return int(m.group())
+    return token
 
 
 def _extract_extras(text: str) -> tuple[dict, str]:
-    """Extract gate/floor/wing extras."""
+    """Extract gate/floor/wing extras from a text span."""
     extras: dict = {}
-    # Gate: "doosra gate", "second gate", "gate 2"
-    gate_match = re.search(
-        r"(doosra|teesra|dusra|second|third|2nd|3rd|gate\s*\d+|\d+\s*(?:st|nd|rd|th)?\s*gate)",
-        text, re.IGNORECASE
-    )
-    if gate_match:
-        raw = gate_match.group(0)
-        num = re.search(r"\d", raw)
-        extras["gate"] = int(num.group()) if num else raw
-        text = text[:gate_match.start()] + text[gate_match.end():]
 
-    # Floor: "teesri manzil", "3rd floor"
+    # Gate: "doosra gate", "second gate", "gate 2", "2nd gate"
+    gate_pre = re.search(
+        r"\b(pehla|pahla|doosra|dusra|teesra|tisra|chautha|first|second|third|fourth|\d+(?:st|nd|rd|th)?)\s*(?:gate|गेट)\b",
+        text, re.IGNORECASE | re.UNICODE,
+    )
+    gate_post = re.search(
+        r"\b(?:gate|गेट)\s*(?:no\.?|number)?\s*(\d+|[a-d])\b",
+        text, re.IGNORECASE | re.UNICODE,
+    )
+    if gate_pre:
+        extras["gate"] = _parse_ordinal(gate_pre.group(1))
+        text = text[:gate_pre.start()] + " " + text[gate_pre.end():]
+    elif gate_post:
+        extras["gate"] = _parse_ordinal(gate_post.group(1))
+        text = text[:gate_post.start()] + " " + text[gate_post.end():]
+
+    # Floor: "teesri manzil", "3rd floor", "ground floor"
     floor_match = re.search(
-        r"(pehli|doosri|teesri|first|second|third|\d+)\s*(?:manzil|floor|maal|fl\.?)",
-        text, re.IGNORECASE
+        r"\b(ground|pehli|pahli|doosri|dusri|teesri|tisri|chauthi|first|second|third|fourth|fifth|\d+(?:st|nd|rd|th)?)\s*(?:manzil|floor|mala|fl\.?|मंजिल)\b",
+        text, re.IGNORECASE | re.UNICODE,
     )
     if floor_match:
-        raw = floor_match.group(1)
-        num_map = {"pehli": 1, "doosri": 2, "teesri": 3, "first": 1, "second": 2, "third": 3}
-        extras["floor"] = num_map.get(raw.lower(), int(raw) if raw.isdigit() else raw)
-        text = text[:floor_match.start()] + text[floor_match.end():]
+        extras["floor"] = _parse_ordinal(floor_match.group(1))
+        text = text[:floor_match.start()] + " " + text[floor_match.end():]
 
-    return extras, text.strip()
+    # Wing: "b wing", "wing a"
+    wing_pre = re.search(r"\b([a-z0-9]{1,2})\s+wing\b", text, re.IGNORECASE)
+    wing_post = re.search(r"\bwing\s+([a-z0-9]{1,2})\b", text, re.IGNORECASE)
+    if wing_pre:
+        extras["wing"] = wing_pre.group(1).upper()
+        text = text[:wing_pre.start()] + " " + text[wing_pre.end():]
+    elif wing_post:
+        extras["wing"] = wing_post.group(1).upper()
+        text = text[:wing_post.start()] + " " + text[wing_post.end():]
+
+    return extras, re.sub(r"\s+", " ", text).strip()
 
 
 def _build_all_markers(lang: str) -> list[tuple[str, str, str]]:
@@ -157,22 +214,30 @@ def _build_all_markers(lang: str) -> list[tuple[str, str, str]]:
     position is 'pre' (en) or 'post' (others).
     """
     result = []
-    position = "pre" if lang == "en" else "post"
-    # Always include English and the target language
-    for lng in ["en", lang] if lang != "en" else ["en"]:
+    langs = ["en", lang] if lang != "en" else ["en"]
+    for lng in langs:
         lang_markers = LEXICON.get(lng, {})
         for relation, markers in lang_markers.items():
             for marker in markers:
                 result.append((relation, marker.lower(), "pre" if lng == "en" else "post"))
-    # Sort: longest marker first to avoid partial matches
+    # Sort longest marker first so "ke bagal wali gali mein" matches before "ke bagal"
     result.sort(key=lambda x: len(x[1]), reverse=True)
     return result
 
 
 def _split_by_comma_and_conjunctions(text: str) -> list[str]:
-    """Split transcript on commas, 'aur', 'and', 'tatha'."""
-    parts = re.split(r",|\baur\b|\band\b|\btatha\b", text, flags=re.IGNORECASE)
+    """Split transcript on commas, 'aur', 'and', 'tatha', 'ani', 'மற்றும்'."""
+    parts = re.split(r",|\baur\b|\band\b|\btatha\b|\bani\b|आणि|और|மற்றும்", text, flags=re.IGNORECASE | re.UNICODE)
     return [p.strip() for p in parts if p.strip()]
+
+
+def _clean_landmark_text(text: str) -> str:
+    """Clean leading/trailing connectors without harming the core landmark name."""
+    text = re.sub(r"^(?:in|at|on|near|of|the)\s+", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s+(?:ke|ki|ka|wali|wale|gali|mein|के|की|का|च्या|चा|ची)$", "", text, flags=re.IGNORECASE | re.UNICODE)
+    # Remove Marathi genitive suffix if trailing directly (e.g. शाळेच्या -> शाळे)
+    text = re.sub(r"च्या$", "", text)
+    return re.sub(r"\s+", " ", text).strip(" ,.-")
 
 
 def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
@@ -181,11 +246,18 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
     Returns a list of dicts matching ParsedLandmark schema.
     """
     norm = _normalise(transcript)
-    # Extract area hints (e.g. "Andheri mein")
+
+    # Extract area hints (e.g. "Andheri mein") — avoid matching spatial markers like "bagal mein"
     area_hint = None
-    area_match = re.search(r"(\w+)\s+mein\b", norm, re.IGNORECASE)
-    if area_match:
-        area_hint = area_match.group(1)
+    for m in re.finditer(r"(\w+)\s+mein\b", norm, re.IGNORECASE | re.UNICODE):
+        candidate_area = m.group(1).lower()
+        if candidate_area not in _NON_AREA_WORDS:
+            area_hint = m.group(1)
+            break
+    if not area_hint:
+        en_area = re.search(r"\bin\s+([a-z]{3,})\b", norm, re.IGNORECASE)
+        if en_area and en_area.group(1).lower() not in ("front", "back", "the"):
+            area_hint = en_area.group(1)
 
     segments = _split_by_comma_and_conjunctions(norm)
     all_markers = _build_all_markers(lang)
@@ -197,29 +269,37 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
         for relation, marker, position in all_markers:
             if marker not in segment:
                 continue
-            # Split on the marker
+
             parts = segment.split(marker, 1)
             if position == "post":
-                # landmark is before the marker
                 lm_text = parts[0].strip()
                 remainder = parts[1].strip() if len(parts) > 1 else ""
             else:
-                # English: marker precedes the landmark
                 lm_text = parts[1].strip() if len(parts) > 1 else ""
                 remainder = parts[0].strip()
 
             if not lm_text:
                 continue
 
-            hints, lm_text = _extract_hints(lm_text)
-            extras, lm_text = _extract_extras(lm_text)
-            if area_hint:
+            # Extract extras from both landmark span and remainder
+            extras_lm, lm_text = _extract_extras(lm_text)
+            extras_rem, remainder = _extract_extras(remainder)
+            extras = {**extras_lm, **extras_rem}
+            if area_hint and lm_text.lower() != area_hint.lower():
                 extras["area_hint"] = area_hint
 
+            hints, lm_text = _extract_hints(lm_text)
             category = _infer_category(lm_text) or _infer_category(segment)
+            cleaned = _clean_landmark_text(lm_text)
+
+            if not cleaned:
+                # Try restoring category word if colour stripping removed everything
+                cleaned = lm_text.strip()
+            if not cleaned:
+                continue
 
             lm = ParsedLandmark(
-                text=lm_text.strip(),
+                text=cleaned,
                 relation=relation,
                 category=category,
                 hints=hints,
@@ -230,19 +310,28 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
             break
 
         if not matched and segment:
-            # Treat the whole segment as a near landmark
-            hints, seg = _extract_hints(segment)
-            extras, seg = _extract_extras(seg)
-            if area_hint:
+            extras, seg = _extract_extras(segment)
+            hints, seg = _extract_hints(seg)
+            seg_clean = _clean_landmark_text(seg)
+
+            # If this segment ONLY contained extras (e.g. ", doosra gate" or ", teesri manzil"),
+            # attach those extras to the previous landmark instead of creating a dummy landmark!
+            if extras and not seg_clean and landmarks:
+                landmarks[-1]["extras"].update(extras)
+                continue
+
+            if not seg_clean:
+                continue
+
+            if area_hint and seg_clean.lower() != area_hint.lower():
                 extras["area_hint"] = area_hint
-            category = _infer_category(seg)
-            if seg:
-                landmarks.append(ParsedLandmark(
-                    text=seg,
-                    relation="near",
-                    category=category,
-                    hints=hints,
-                    extras=extras,
-                ).model_dump())
+            category = _infer_category(seg_clean)
+            landmarks.append(ParsedLandmark(
+                text=seg_clean,
+                relation="near",
+                category=category,
+                hints=hints,
+                extras=extras,
+            ).model_dump())
 
     return landmarks

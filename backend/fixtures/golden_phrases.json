@@ -1,0 +1,170 @@
+[
+  {
+    "id": 1,
+    "transcript": "Main Hari Sweets ke saamne hoon, neele mandir ke peeche",
+    "lang": "hi",
+    "expected": [
+      {"text": "hari sweets", "relation": "front_or_opposite"},
+      {"text": "mandir", "relation": "behind", "category": "place_of_worship", "hints": {"color": "blue"}}
+    ]
+  },
+  {
+    "id": 2,
+    "transcript": "I'm near Axis Bank ATM, opposite the petrol pump",
+    "lang": "en",
+    "expected": [
+      {"text": "axis bank atm", "relation": "near", "category": "bank"},
+      {"text": "petrol pump", "relation": "opposite", "category": "fuel_station"}
+    ]
+  },
+  {
+    "id": 3,
+    "transcript": "Sai Hospital ke bagal wali gali mein, doosra gate",
+    "lang": "hi",
+    "expected": [
+      {"text": "sai hospital", "relation": "near", "category": "hospital", "extras": {"gate": 2}}
+    ]
+  },
+  {
+    "id": 4,
+    "transcript": "Station ke paas, Domino's ke upar, teesri manzil",
+    "lang": "hi",
+    "expected": [
+      {"text": "station", "relation": "near", "category": "bus_stop"},
+      {"text": "domino's", "relation": "above", "extras": {"floor": 3}}
+    ]
+  },
+  {
+    "id": 5,
+    "transcript": "मी शाळेच्या समोर आहे, मंदिराजवळ",
+    "lang": "mr",
+    "expected": [
+      {"relation": "front_or_opposite", "category": "school"},
+      {"relation": "near", "category": "place_of_worship"}
+    ]
+  },
+  {
+    "id": 6,
+    "transcript": "நான் பஸ் ஸ்டாண்ட் எதிரில் இருக்கேன்",
+    "lang": "ta",
+    "expected": [
+      {"text": "பஸ் ஸ்டாண்ட்", "relation": "front_or_opposite", "category": "bus_stop"}
+    ]
+  },
+  {
+    "id": 7,
+    "transcript": "मैं हरि मिठाई के सामने हूँ",
+    "lang": "hi",
+    "expected": [
+      {"text": "हरि मिठाई", "relation": "front_or_opposite", "category": "sweets"}
+    ]
+  },
+  {
+    "id": 8,
+    "transcript": "लाळ मस्जिद के पीछे, मेडिकल स्टोर के पास",
+    "lang": "hi",
+    "expected": [
+      {"relation": "behind", "category": "place_of_worship"},
+      {"relation": "near", "category": "pharmacy"}
+    ]
+  },
+  {
+    "id": 9,
+    "transcript": "Lal masjid ke peeche hoon",
+    "lang": "hi",
+    "expected": [
+      {"text": "masjid", "relation": "behind", "category": "place_of_worship", "hints": {"color": "red"}}
+    ]
+  },
+  {
+    "id": 10,
+    "transcript": "Bada gurudwara ke baad, B wing",
+    "lang": "hi",
+    "expected": [
+      {"text": "gurudwara", "relation": "after", "category": "place_of_worship", "hints": {"size": "big"}, "extras": {"wing": "B"}}
+    ]
+  },
+  {
+    "id": 11,
+    "transcript": "Andheri mein Metro station ke neeche",
+    "lang": "hi",
+    "expected": [
+      {"relation": "below", "category": "bus_stop", "extras": {"area_hint": "andheri"}}
+    ]
+  },
+  {
+    "id": 12,
+    "transcript": "Behind City Bakery, next to HDFC Bank",
+    "lang": "en",
+    "expected": [
+      {"text": "city bakery", "relation": "behind", "category": "bakery"},
+      {"text": "hdfc bank", "relation": "near", "category": "bank"}
+    ]
+  },
+  {
+    "id": 13,
+    "transcript": "In front of St. Mary Church, 2nd floor",
+    "lang": "en",
+    "expected": [
+      {"text": "st. mary church", "relation": "front_or_opposite", "category": "place_of_worship", "extras": {"floor": 2}}
+    ]
+  },
+  {
+    "id": 14,
+    "transcript": "Across from Sharma Chai, gate 3",
+    "lang": "en",
+    "expected": [
+      {"text": "sharma chai", "relation": "opposite", "category": "tea_shop", "extras": {"gate": 3}}
+    ]
+  },
+  {
+    "id": 15,
+    "transcript": "Gupta Kirana ke andar, purana chowk ke paas",
+    "lang": "hi",
+    "expected": [
+      {"text": "gupta kirana", "relation": "inside", "category": "grocery"},
+      {"text": "chowk", "relation": "near", "category": "intersection", "hints": {"size": "old"}}
+    ]
+  },
+  {
+    "id": 16,
+    "transcript": "मी हॉस्पिटलच्या मागे आहे",
+    "lang": "mr",
+    "expected": [
+      {"relation": "behind", "category": "hospital"}
+    ]
+  },
+  {
+    "id": 17,
+    "transcript": "रामा बेकरी शेजारी",
+    "lang": "mr",
+    "expected": [
+      {"relation": "near"}
+    ]
+  },
+  {
+    "id": 18,
+    "transcript": "கோவில் பக்கத்தில், மருத்துவமனை பின்னால்",
+    "lang": "ta",
+    "expected": [
+      {"relation": "near", "category": "place_of_worship"},
+      {"relation": "behind", "category": "hospital"}
+    ]
+  },
+  {
+    "id": 19,
+    "transcript": "Apollo Clinic pakkathula, ground floor",
+    "lang": "ta",
+    "expected": [
+      {"text": "apollo clinic", "relation": "near", "category": "hospital", "extras": {"floor": 0}}
+    ]
+  },
+  {
+    "id": 20,
+    "transcript": "Hanuman Mandir ke bilkul saamne, pehla gate",
+    "lang": "hi",
+    "expected": [
+      {"text": "hanuman mandir", "relation": "front_or_opposite", "category": "place_of_worship", "extras": {"gate": 1}}
+    ]
+  }
+]

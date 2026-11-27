@@ -36,7 +36,7 @@ export interface ResolveResponse {
   parsed: Array<{ text: string; relation: string; category?: string; hints: Record<string, string>; extras: Record<string, unknown> }>;
   candidates: Candidate[];
   constraints: Constraint[];
-  readback: { text: string; lang: string };
+  readback: { text: string; lang: string; roman?: string | null };
   question?: { text: string; options: Array<{ label: string; lat: number; lng: number }> };
   overpass_source?: string;
 }
