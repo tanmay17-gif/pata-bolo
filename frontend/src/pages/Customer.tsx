@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  Mic, MicOff, Volume2, VolumeX, ChevronDown, Share2,
+  Car, AlertCircle, Copy, Check, MapPin, Loader2
+} from 'lucide-react';
 
 import { LangContext, ConfigContext } from '../App';
-import { LANG_NAMES, type Lang } from '../i18n/translations';
+import { type Lang } from '../i18n/translations';
 import { STTSession, isSpeechRecognitionSupported, type STTError } from '../voice/stt';
-import { speak, isTTSSupported, hasVoice } from '../voice/tts';
+import { speak, isTTSSupported } from '../voice/tts';
 import { detectIntent } from '../voice/intents';
 import { startWhisperStream, getLevel, vibrate, type WhisperStream } from '../voice/whisper';
-import { api, type ResolveResponse, type GPS, type ConfigResponse, type Candidate } from '../api';
+import { api, type ResolveResponse, type GPS, type Candidate } from '../api';
 import MapView from '../map';
 
 type FlowState =
@@ -23,61 +27,84 @@ type FlowState =
   | 'TEACH'
   | 'DONE';
 
-function LangSwitcher() {
-  const { lang, setLang } = useContext(LangContext);
+// ── Loading progress ──────────────────────────────────────────────────────
+function LoadingSteps({ flow }: { flow: FlowState }) {
+  const steps = [
+    { key: 'PARSING',   label: 'Understanding' },
+    { key: 'RESOLVING', label: 'Searching landmarks' },
+    { key: 'READBACK',  label: 'Placing pin' },
+  ];
+  const activeIdx = steps.findIndex(s => s.key === flow);
+
   return (
-    <div className="flex gap-8" style={{ flexWrap: 'wrap' }}>
-      {(Object.entries(LANG_NAMES) as [Lang, string][]).map(([l, name]) => (
-        <button
-          key={l}
-          className="sample-chip"
-          style={lang === l ? { background: 'var(--brand)', color: '#fff', borderColor: 'var(--brand)' } : {}}
-          onClick={() => setLang(l)}
-        >
-          {name}
-        </button>
-      ))}
+    <div className="progress-steps" role="status" aria-live="polite">
+      {steps.map((step, idx) => {
+        const done   = activeIdx > idx;
+        const active = activeIdx === idx;
+        return (
+          <React.Fragment key={step.key}>
+            <div className={`progress-step${done ? ' done' : active ? ' active' : ''}`}>
+              <div className="progress-step-dot" />
+              <span>{step.label}</span>
+            </div>
+            {idx < steps.length - 1 && <div className="progress-divider" />}
+          </React.Fragment>
+        );
+      })}
     </div>
   );
 }
 
-function StatusChips({ config, sttOk, ttsVoiceOk, overpassSource }: {
-  config: ConfigResponse;
-  sttOk: boolean;
-  ttsVoiceOk: boolean;
-  overpassSource?: string;
-}) {
-  const mapSource = overpassSource || (config.demo ? 'demo fixture' : config.overpass);
+// ── Confidence bar ────────────────────────────────────────────────────────
+function ConfidenceBar({ confidence }: { confidence: number }) {
+  const cls = confidence >= 0.8 ? 'conf-high' : confidence >= 0.6 ? 'conf-medium' : 'conf-low';
+  const label = confidence >= 0.8 ? 'High confidence' : confidence >= 0.6 ? 'Medium confidence' : 'Low confidence';
   return (
-    <div className="flex gap-8" style={{ flexWrap: 'wrap' }}>
-      <span className={`chip ${sttOk ? 'ok' : 'warn'}`}>
-        🎤 Speech: {sttOk ? 'browser ✓' : 'typed fallback'}
+    <div className={cls} aria-label={`${label}: ${Math.round(confidence * 100)}%`}>
+      <div className="conf-bar">
+        <div className="conf-bar-fill" style={{ width: `${Math.round(confidence * 100)}%` }} />
+      </div>
+      <span className="text-xs text-muted mt-1" style={{ display: 'block' }}>
+        {label} ({Math.round(confidence * 100)}%)
       </span>
-      <span className={`chip ${config.llm ? 'ok' : ''}`}>
-        🤖 AI parser: {config.llm ? `${config.llm_provider} ✓` : 'offline (add GEMINI_API_KEY to enhance)'}
-      </span>
-      <span className={`chip ${mapSource === 'fixture' || config.demo ? 'demo' : mapSource === 'live' ? 'ok' : 'warn'}`}>
-        🗺 Map data: {mapSource}
-      </span>
-      {!ttsVoiceOk && <span className="chip warn">🔇 Voice missing — reading text shown</span>}
     </div>
   );
 }
 
-function ConfidenceChip({ confidence }: { confidence: number }) {
-  const cls = confidence >= 0.8 ? 'confidence-green' : confidence >= 0.6 ? 'confidence-amber' : 'confidence-red';
-  const label = confidence >= 0.8 ? 'High' : confidence >= 0.6 ? 'Medium' : 'Low';
-  return <span className={`chip ${cls}`}>🎯 {label} ({Math.round(confidence * 100)}%)</span>;
-}
+// ── Collapsible "Why this pin" ────────────────────────────────────────────
+function WhyThisPin({ result }: { result: ResolveResponse }) {
+  const [open, setOpen] = useState(false);
 
-function LevelMeter({ level }: { level: number }) {
   return (
-    <div className="level-meter" aria-label="Microphone volume level">
-      <div className="level-bar" style={{ width: `${Math.round(level * 100)}%` }} />
+    <div>
+      <button
+        className={`collapsible-btn${open ? ' open' : ''}`}
+        onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+      >
+        <ChevronDown aria-hidden="true" />
+        Why this pin?
+      </button>
+      {open && (
+        <div className="collapsible-body">
+          {result.parsed.map((p, i) => (
+            <div key={i}>
+              <strong>{p.text}</strong> — {p.relation.replace(/_/g, ' ')}
+              {p.category && ` (${p.category})`}
+            </div>
+          ))}
+          {result.constraints.length > 0 && (
+            <div className="mt-2">
+              Computed from {result.constraints.length} landmark{result.constraints.length > 1 ? 's' : ''}.
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
+// ── Main page ─────────────────────────────────────────────────────────────
 export default function CustomerPage() {
   const { lang, t } = useContext(LangContext);
   const config = useContext(ConfigContext);
@@ -89,35 +116,21 @@ export default function CustomerPage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ResolveResponse | null>(null);
   const [gps, setGps] = useState<GPS | null>(null);
-  const [manualTap, setManualTap] = useState(false);
   const [whisperMode, setWhisperMode] = useState(false);
-  const [muteTtsInWhisper, setMuteTtsInWhisper] = useState(false);
-  const [suggestWhisper, setSuggestWhisper] = useState(false);
+  const [muteTts, setMuteTts] = useState(false);
   const [level, setLevel] = useState(0);
-  const [ttsVoiceOk, setTtsVoiceOk] = useState(() => isTTSSupported() && hasVoice(lang));
-  const [sttOk] = useState(() => isSpeechRecognitionSupported());
-  const [teachName, setTeachName] = useState('');
   const [copiedDigipin, setCopiedDigipin] = useState(false);
-  const [helpImproveMap, setHelpImproveMap] = useState(true);
+  const [showTypeInput, setShowTypeInput] = useState(false);
+  const [firstSuccess, setFirstSuccess] = useState(
+    () => !!localStorage.getItem('pb_first_success')
+  );
   const [demoMode, setDemoMode] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(() => !localStorage.getItem('pb_onboarded'));
 
   const sttRef = useRef<STTSession | null>(null);
   const whisperRef = useRef<WhisperStream | null>(null);
   const levelTimer = useRef<number | null>(null);
-  const lowLevelSamples = useRef(0);
   const resultRef = useRef<ResolveResponse | null>(null);
   resultRef.current = result;
-
-  // Watch TTS voice availability
-  useEffect(() => {
-    const check = () => setTtsVoiceOk(isTTSSupported() && hasVoice(lang));
-    check();
-    if (isTTSSupported()) {
-      window.speechSynthesis.addEventListener?.('voiceschanged', check);
-      return () => window.speechSynthesis.removeEventListener?.('voiceschanged', check);
-    }
-  }, [lang]);
 
   // GPS watcher
   useEffect(() => {
@@ -132,47 +145,36 @@ export default function CustomerPage() {
 
   const stopListening = useCallback(() => {
     sttRef.current?.stop();
-    if (whisperRef.current) {
-      whisperRef.current.stop();
-      whisperRef.current = null;
-    }
-    if (levelTimer.current) {
-      clearInterval(levelTimer.current);
-      levelTimer.current = null;
-    }
+    if (whisperRef.current) { whisperRef.current.stop(); whisperRef.current = null; }
+    if (levelTimer.current) { clearInterval(levelTimer.current); levelTimer.current = null; }
     setLevel(0);
   }, []);
 
-  const speakOrShow = useCallback((text: string, onEnd?: () => void) => {
+  const speakOrShow = useCallback(async (text: string, onEnd?: () => void) => {
     if (whisperMode) vibrate([60, 40, 60]);
-    if (whisperMode && muteTtsInWhisper) {
-      onEnd?.();
-      return;
-    }
-    speak(text, lang, onEnd);
-  }, [whisperMode, muteTtsInWhisper, lang]);
+    if (whisperMode && muteTts) { onEnd?.(); return; }
+    await speak(text, lang, onEnd);
+  }, [whisperMode, muteTts, lang]);
 
   const handleConfirm = useCallback(async (overrideResult?: ResolveResponse) => {
     const res = overrideResult || resultRef.current;
     if (!res?.pin || !res?.digipin) return;
     setFlow('SHARE_OFFER');
     vibrate(100);
-    const spokenDigipin = res.digipin.replace(/-/g, ' ... ');
-    speakOrShow(`DIGIPIN ${spokenDigipin}. WhatsApp par bhejun?`, () => {
-      // Auto-listen for "driver ko bhejo" / "haan"
-    });
-    if (helpImproveMap) {
-      try {
-        await api.confirm({
-          pin: { lat: res.pin.lat, lng: res.pin.lng },
-          digipin: res.digipin,
-          aliases: res.parsed.map(p => ({ text: p.text, lang })),
-        });
-      } catch {
-        // Non-fatal
-      }
+    if (!firstSuccess) {
+      localStorage.setItem('pb_first_success', '1');
+      setFirstSuccess(true);
     }
-  }, [lang, helpImproveMap, speakOrShow]);
+    const spokenDigipin = res.digipin.replace(/-/g, ' … ');
+    speakOrShow(`DIGIPIN ${spokenDigipin}. Driver ko bhejun?`);
+    try {
+      await api.confirm({
+        pin: { lat: res.pin.lat, lng: res.pin.lng },
+        digipin: res.digipin,
+        aliases: res.parsed.map(p => ({ text: p.text, lang })),
+      });
+    } catch { /* non-fatal */ }
+  }, [lang, firstSuccess, speakOrShow]);
 
   const handleTeachSave = useCallback(async (name: string) => {
     const res = resultRef.current;
@@ -184,51 +186,39 @@ export default function CustomerPage() {
         aliases: [{ text: name.trim(), lang }],
       });
       setFlow('SHARE_OFFER');
-      speakOrShow('धन्यवाद! जगह सहेज ली गई।');
+      speakOrShow('Jagah save ho gayi.');
     } catch {
-      setError('Could not save place.');
+      setError('Could not save place. Try again.');
     }
   }, [lang, speakOrShow]);
 
   const resolveTranscript = useCallback(async (text: string, gpsOverride?: GPS) => {
     const trimmed = text.trim();
-    if (!trimmed) {
-      setError(t.noSpeech);
-      setFlow('IDLE');
-      return;
-    }
+    if (!trimmed) { setError(t.noSpeech); setFlow('IDLE'); return; }
     if (detectIntent(trimmed) === 'emergency') {
-      navigate(`/emergency?t=${encodeURIComponent(trimmed)}`);
-      return;
+      navigate(`/emergency?t=${encodeURIComponent(trimmed)}`); return;
     }
 
-    setFlow('RESOLVING');
+    setFlow('PARSING');
     setError(null);
-    const activeGps = gpsOverride || gps || (demoMode ? { lat: 19.0760, lng: 72.8777, acc: 25 } : null);
+    const activeGps = gpsOverride || gps || (demoMode ? { lat: 19.076, lng: 72.8777, acc: 25 } : null);
+
+    setTimeout(() => setFlow('RESOLVING'), 300);
+
     try {
       const res = await api.resolve({
-        transcript: trimmed,
-        lang,
-        gps: activeGps,
-        whisper: whisperMode,
+        transcript: trimmed, lang, gps: activeGps, whisper: whisperMode,
         use_fixture: demoMode ? true : undefined,
       });
       setResult(res);
+      setFlow('READBACK');
 
-      if (res.status === 'teach') {
-        setFlow('TEACH');
-        speakOrShow(t.teachMode);
-        return;
-      }
-
+      if (res.status === 'teach') { setFlow('TEACH'); speakOrShow(t.teachMode); return; }
       if (res.status === 'ambiguous' && res.question) {
         setFlow('DISAMBIGUATING');
-        speakOrShow(res.question.text, () => {
-          setTimeout(() => startListening('disambiguate'), 400);
-        });
+        speakOrShow(res.question.text, () => setTimeout(() => startListening('disambiguate'), 400));
         return;
       }
-
       if (res.status === 'no_match') {
         setFlow('IDLE');
         setError(res.readback?.text || t.noPinFound);
@@ -236,17 +226,14 @@ export default function CustomerPage() {
         return;
       }
 
-      setFlow('READBACK');
       if (res.readback?.text) {
-        speakOrShow(res.readback.text, () => {
-          setTimeout(() => startListening('confirm'), 450);
-        });
+        speakOrShow(res.readback.text, () => setTimeout(() => startListening('confirm'), 450));
       }
     } catch {
-      setError('Could not resolve. Try again.');
+      setError('Could not find pin. Try again.');
       setFlow('IDLE');
     }
-  }, [lang, gps, whisperMode, t, navigate, speakOrShow]);
+  }, [lang, gps, whisperMode, demoMode, t, navigate, speakOrShow]);
 
   const pickCandidatePin = useCallback(async (cand: Candidate) => {
     try {
@@ -273,92 +260,43 @@ export default function CustomerPage() {
     setError(null);
     setFlow('LISTENING');
     setInterimTranscript('');
-    lowLevelSamples.current = 0;
 
-    // Start mic level meter (always in whisper mode, or when supported)
     try {
       const ws = await startWhisperStream();
       whisperRef.current = ws;
-      levelTimer.current = window.setInterval(() => {
-        const lv = getLevel(ws.analyser);
-        setLevel(lv);
-        if (!whisperMode && lv < 0.04) {
-          lowLevelSamples.current += 1;
-          if (lowLevelSamples.current > 20) setSuggestWhisper(true);
-        } else if (lv >= 0.08) {
-          lowLevelSamples.current = 0;
-        }
-      }, 100);
+      levelTimer.current = window.setInterval(() => setLevel(getLevel(ws.analyser)), 80);
       if (whisperMode) vibrate(50);
-    } catch {
-      // If getUserMedia fails, still allow STT to try
-    }
+    } catch { /* getUserMedia denied — still allow STT */ }
 
     sttRef.current = new STTSession(lang, whisperMode);
     sttRef.current.start({
       onStart: () => setFlow('LISTENING'),
-      onResult: (res) => {
+      onResult: res => {
         setInterimTranscript(res.transcript);
-        if (res.final) {
-          stopListening();
-          const text = res.transcript.trim();
-          const intent = detectIntent(text);
+        if (!res.final) return;
+        stopListening();
+        const text = res.transcript.trim();
+        const intent = detectIntent(text);
 
-          if (intent === 'emergency') {
-            navigate(`/emergency?t=${encodeURIComponent(text)}`);
-            return;
+        if (intent === 'emergency') { navigate(`/emergency?t=${encodeURIComponent(text)}`); return; }
+
+        if (mode === 'confirm') {
+          if (intent === 'yes')         { handleConfirm(); return; }
+          if (intent === 'no')          { setFlow('CORRECTING'); speakOrShow('Kaun sa landmark galat hai?'); return; }
+          if (intent === 'driverShare') { handleShare(); return; }
+          if (intent === 'repeat' && resultRef.current?.readback?.text) {
+            speakOrShow(resultRef.current.readback.text); setFlow('READBACK'); return;
           }
-
-          if (mode === 'confirm') {
-            if (intent === 'yes') {
-              handleConfirm();
-              return;
-            }
-            if (intent === 'no') {
-              setFlow('CORRECTING');
-              speakOrShow('कौन सा लैंडमार्क गलत है?');
-              return;
-            }
-            if (intent === 'driverShare') {
-              handleShare();
-              return;
-            }
-            if (intent === 'repeat' && resultRef.current?.readback?.text) {
-              speakOrShow(resultRef.current.readback.text);
-              setFlow('READBACK');
-              return;
-            }
-          }
-
-          if (mode === 'disambiguate' && resultRef.current?.question) {
-            const opts = resultRef.current.question.options;
-            if (intent === 1 && opts[0]) {
-              pickCandidatePin({ name: opts[0].label, lat: opts[0].lat, lng: opts[0].lng, score: 0.85, source: 'user_pick' });
-              return;
-            }
-            if (intent === 2 && opts[1]) {
-              pickCandidatePin({ name: opts[1].label, lat: opts[1].lat, lng: opts[1].lng, score: 0.85, source: 'user_pick' });
-              return;
-            }
-          }
-
-          if (flow === 'CORRECTING' && resultRef.current?.candidates?.length) {
-            if (typeof intent === 'number' && resultRef.current.candidates[intent - 1]) {
-              pickCandidatePin(resultRef.current.candidates[intent - 1]);
-              return;
-            }
-          }
-
-          if (mode === 'teach') {
-            setTeachName(text);
-            handleTeachSave(text);
-            return;
-          }
-
-          setTranscript(text);
-          setFlow('PARSING');
-          resolveTranscript(text);
         }
+        if (mode === 'disambiguate' && resultRef.current?.question) {
+          const opts = resultRef.current.question.options;
+          if (intent === 1 && opts[0]) { pickCandidatePin({ name: opts[0].label, lat: opts[0].lat, lng: opts[0].lng, score: 0.85, source: 'user_pick' }); return; }
+          if (intent === 2 && opts[1]) { pickCandidatePin({ name: opts[1].label, lat: opts[1].lat, lng: opts[1].lng, score: 0.85, source: 'user_pick' }); return; }
+        }
+        if (mode === 'teach') { handleTeachSave(text); return; }
+
+        setTranscript(text);
+        resolveTranscript(text);
       },
       onError: (err: STTError) => {
         stopListening();
@@ -367,15 +305,15 @@ export default function CustomerPage() {
           'audio-capture': t.notAllowed,
           'not-allowed': t.notAllowed,
           'network': t.networkError,
-          'unsupported': 'Speech recognition not supported in this browser — use the text box below.',
-          'unknown': 'Could not hear clearly. Please try again or type below.',
+          'unsupported': 'Speech recognition not available — type below.',
+          'unknown': 'Could not hear clearly. Try again or type below.',
         };
         setError(msgs[err] || msgs.unknown);
         setFlow(resultRef.current?.pin ? 'READBACK' : 'IDLE');
       },
       onEnd: () => stopListening(),
     });
-  }, [lang, whisperMode, stopListening, resolveTranscript, navigate, t, handleConfirm, handleTeachSave, pickCandidatePin, speakOrShow, flow]);
+  }, [lang, whisperMode, stopListening, resolveTranscript, navigate, t, handleConfirm, handleTeachSave, pickCandidatePin, speakOrShow]);
 
   const handleShare = useCallback(() => {
     const res = resultRef.current;
@@ -384,7 +322,7 @@ export default function CustomerPage() {
     const dp = res.digipin;
     const phraseParam = transcript ? `&t=${encodeURIComponent(transcript)}` : '';
     const driverUrl = `${window.location.origin}/d/${encodeURIComponent(dp)}?l=${lang}${phraseParam}`;
-    const text = `📍 ${dp}\nhttps://maps.google.com/?q=${lat},${lng}\n🚗 Driver: ${driverUrl}`;
+    const text = `${dp}\nhttps://maps.google.com/?q=${lat},${lng}\nDriver link: ${driverUrl}`;
     if (navigator.share) {
       navigator.share({ title: 'Pata Bolo Location', text }).catch(() => {
         window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
@@ -402,366 +340,386 @@ export default function CustomerPage() {
     });
   }, [result]);
 
-  const handleSamplePhrase = (phrase: string) => {
-    setTranscript(phrase);
-    setFlow('PARSING');
-    resolveTranscript(phrase);
-  };
+  const isLoading = flow === 'PARSING' || flow === 'RESOLVING';
+  const showResult = result?.pin && (
+    flow === 'READBACK' || flow === 'CONFIRMED' || flow === 'SHARE_OFFER' || flow === 'DONE'
+  );
 
-  const handleTypeSubmit = () => {
-    if (transcript.trim()) {
-      setFlow('PARSING');
-      resolveTranscript(transcript);
-    }
-  };
-
-  const handleMapTap = (lat: number, lng: number) => {
-    const tappedGps: GPS = { lat, lng, acc: 30 };
-    setGps(tappedGps);
-    setManualTap(false);
-    if (transcript.trim()) {
-      resolveTranscript(transcript, tappedGps);
-    }
-  };
-
-  const dismissOnboarding = () => {
-    localStorage.setItem('pb_onboarded', '1');
-    setShowOnboarding(false);
-  };
+  // Sample phrase list (from config)
+  const samplePhrases = t.samplePhrases?.slice(0, 3) || [];
 
   return (
-    <div className="container page">
-      {/* Header */}
-      <div className="flex justify-between items-center" style={{ paddingTop: 16 }}>
-        <div>
-          <h1 style={{ color: 'var(--brand)' }}>{t.appName}</h1>
-          <p className="text-sm text-muted">{t.tagline}</p>
-        </div>
-        <button
-          className="btn btn-danger"
-          style={{ padding: '10px 16px', fontSize: 13, minHeight: 44 }}
-          onClick={() => navigate(`/emergency${result?.digipin ? `?dp=${encodeURIComponent(result.digipin)}&t=${encodeURIComponent(transcript)}` : ''}`)}
-        >
-          🆘 {t.emergency}
-        </button>
-      </div>
-
-      {/* Onboarding (3 sentences) */}
-      {showOnboarding && (
-        <div className="card mt-16" style={{ background: '#FFF7ED', borderColor: '#FDBA74' }}>
-          <p className="text-sm">
-            <strong>1.</strong> Tap the mic and describe nearby landmarks in your language.{' '}
-            <strong>2.</strong> Confirm the pin &amp; DIGIPIN read back to you.{' '}
-            <strong>3.</strong> Share the link so your driver hears landmark directions in their language.
-          </p>
-          <button className="btn btn-secondary mt-8" style={{ padding: '6px 12px', fontSize: 12 }} onClick={dismissOnboarding}>
-            Got it
-          </button>
-        </div>
-      )}
-
-      {/* Status chips */}
-      <div className="mt-16">
-        <StatusChips
-          config={config}
-          sttOk={sttOk}
-          ttsVoiceOk={ttsVoiceOk}
-          overpassSource={result?.overpass_source}
-        />
-      </div>
-
-      {/* Language switcher */}
-      <div className="mt-16">
-        <p className="text-sm text-muted" style={{ marginBottom: 8 }}>{t.langLabel}:</p>
-        <LangSwitcher />
-      </div>
-
-      {/* Whisper toggle & Memory consent */}
-      <div className="mt-16 flex items-center gap-8" style={{ flexWrap: 'wrap' }}>
-        <button
-          className={`btn btn-secondary${whisperMode ? ' btn-primary' : ''}`}
-          style={{ padding: '10px 16px', fontSize: 13, minHeight: 44, ...(whisperMode ? { background: 'var(--brand)', color: '#fff', borderColor: 'var(--brand)' } : {}) }}
-          onClick={() => { setWhisperMode(w => !w); setSuggestWhisper(false); }}
-        >
-          🤫 {t.whisperMode} {whisperMode ? 'ON' : ''}
-        </button>
-        {whisperMode && (
-          <label className="flex items-center gap-8 text-sm" style={{ cursor: 'pointer' }}>
-            <input type="checkbox" checked={muteTtsInWhisper} onChange={e => setMuteTtsInWhisper(e.target.checked)} />
-            🔇 Silent (vibrate + text only)
-          </label>
-        )}
-        <label className="flex items-center gap-8 text-sm text-muted" style={{ cursor: 'pointer' }}>
-          <input type="checkbox" checked={helpImproveMap} onChange={e => setHelpImproveMap(e.target.checked)} />
-          Help improve the map
-        </label>
-        <label className="flex items-center gap-8 text-sm text-muted" style={{ cursor: 'pointer' }}>
-          <input type="checkbox" checked={demoMode} onChange={e => setDemoMode(e.target.checked)} />
-          📦 Demo fixture mode
-        </label>
-      </div>
-
-      {whisperMode && (
-        <p className="text-sm text-muted mt-8">
-          📢 {t.holdCloser} · Note: browser speech recognition is weaker on whispers; you can edit the text below.
-        </p>
-      )}
-      {suggestWhisper && !whisperMode && (
-        <div className="card mt-8" style={{ background: '#FEF9C3', padding: '10px 14px' }}>
-          <p className="text-sm">
-            Low mic volume detected.{' '}
-            <button style={{ color: 'var(--brand)', fontWeight: 700, textDecoration: 'underline' }} onClick={() => { setWhisperMode(true); setSuggestWhisper(false); }}>
-              Turn on Whisper mode?
-            </button>
-          </p>
-        </div>
-      )}
-
-      {/* Mic button */}
-      <div className="flex flex-col items-center gap-12 mt-16">
-        <button
-          className={`mic-btn${flow === 'LISTENING' ? ' listening' : ''}`}
-          onClick={() => {
-            if (flow === 'LISTENING') {
-              stopListening();
-              setFlow('IDLE');
-            } else {
-              startListening(flow === 'CORRECTING' ? 'address' : 'address');
-            }
-          }}
-          aria-label={flow === 'LISTENING' ? t.listening : t.tapMicToStart}
-        >
-          {flow === 'LISTENING' ? '⏹' : '🎤'}
-        </button>
-
-        {flow === 'LISTENING' && (
-          <div style={{ width: '220px' }} className="flex flex-col items-center gap-8">
-            <p className="text-sm" style={{ color: 'var(--red)', fontWeight: 600 }}>{t.listening}</p>
-            <LevelMeter level={level} />
-          </div>
-        )}
-        {flow === 'RESOLVING' && (
-          <div className="flex items-center gap-8">
-            <div className="spinner" />
-            <p className="text-sm text-muted">{t.processing}</p>
-          </div>
-        )}
-      </div>
-
-      {/* Transcript (editable) */}
-      <div className="mt-16">
-        <p className="text-sm text-muted" style={{ marginBottom: 8 }}>{t.orType}:</p>
-        <textarea
-          className="transcript-box"
-          value={flow === 'LISTENING' ? interimTranscript : transcript}
-          onChange={e => setTranscript(e.target.value)}
-          placeholder="Hari Sweets ke saamne hoon, neele mandir ke peeche..."
-          rows={3}
-        />
-        <div className="flex gap-8 mt-8">
-          <button
-            className="btn btn-primary"
-            style={{ flex: 1, minHeight: 48 }}
-            onClick={handleTypeSubmit}
-            disabled={!transcript.trim()}
+    <div>
+      {/* Map fills top half */}
+      <div className="map-top" aria-label="Map showing your location">
+        {(gps || result?.pin) ? (
+          <MapView
+            pin={result?.pin || { lat: gps!.lat, lng: gps!.lng, radius_m: 50 }}
+            constraints={result?.constraints || []}
+            candidates={result?.candidates || []}
+            onMapClick={(lat, lng) => {
+              const tappedGps: GPS = { lat, lng, acc: 30 };
+              setGps(tappedGps);
+              if (transcript.trim()) resolveTranscript(transcript, tappedGps);
+            }}
+          />
+        ) : (
+          <div
+            style={{
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--muted)',
+              fontSize: 'var(--text-sm)',
+              flexDirection: 'column',
+              gap: 'var(--sp-2)',
+            }}
           >
-            🔍 Locate Pin
+            <MapPin size={28} color="var(--muted)" />
+            <span>Allow location or tap map to set area</span>
+          </div>
+        )}
+      </div>
+
+      {/* Main content area */}
+      <div style={{ padding: 'var(--sp-4)' }}>
+        {/* Degraded notice */}
+        {config.demo && (
+          <div className="inline-notice mb-4">
+            <AlertCircle aria-hidden="true" />
+            Using offline demo data (Mumbai)
+          </div>
+        )}
+
+        {/* Prompt line + example phrase */}
+        <p className="text-sm text-muted" style={{ marginBottom: 'var(--sp-2)' }}>
+          {t.tagline}
+        </p>
+        {samplePhrases[0] && flow === 'IDLE' && !showResult && (
+          <div className="overflow-x-auto" style={{ marginBottom: 'var(--sp-4)', paddingBottom: 4 }}>
+            <div className="flex gap-2">
+              {samplePhrases.map(phrase => (
+                <button
+                  key={phrase}
+                  className="sample-chip"
+                  onClick={() => { setTranscript(phrase); resolveTranscript(phrase); }}
+                  aria-label={`Try: ${phrase}`}
+                >
+                  {phrase}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Mic + controls in thumb zone */}
+        <div
+          className="flex items-center justify-center gap-4 mt-3"
+          style={{ marginBottom: 'var(--sp-4)' }}
+        >
+          {/* Whisper toggle */}
+          <button
+            className={`whisper-toggle${whisperMode ? ' on' : ''}`}
+            onClick={() => setWhisperMode(w => !w)}
+            aria-pressed={whisperMode}
+            aria-label={whisperMode ? 'Whisper mode on — tap to turn off' : 'Turn on whisper mode'}
+          >
+            {whisperMode ? <MicOff size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
+            {whisperMode ? 'Whisper' : 'Normal'}
           </button>
-          {!gps && (
-            <button
-              className="btn btn-secondary"
-              style={{ minHeight: 48 }}
-              onClick={() => setManualTap(m => !m)}
-            >
-              🗺 Tap Map
-            </button>
-          )}
-        </div>
-      </div>
 
-      {/* Sample phrases */}
-      <div className="mt-16">
-        <div className="flex gap-8" style={{ flexWrap: 'nowrap', overflowX: 'auto', paddingBottom: 8 }}>
-          {t.samplePhrases.map(phrase => (
-            <button key={phrase} className="sample-chip" onClick={() => handleSamplePhrase(phrase)}>
-              {phrase}
-            </button>
-          ))}
-        </div>
-      </div>
+          {/* Mic button — dominant */}
+          <button
+            className={`mic-btn${flow === 'LISTENING' ? ' listening' : ''}`}
+            onClick={() => {
+              if (flow === 'LISTENING') { stopListening(); setFlow('IDLE'); }
+              else startListening('address');
+            }}
+            aria-label={flow === 'LISTENING' ? 'Stop listening' : t.tapMicToStart}
+            aria-pressed={flow === 'LISTENING'}
+            style={{
+              // Ring driven by real input level when listening
+              boxShadow: flow === 'LISTENING' && level > 0.1
+                ? `0 0 0 ${Math.round(level * 20)}px rgba(220,38,38,${level * 0.4})`
+                : undefined,
+            }}
+          >
+            {flow === 'LISTENING'
+              ? <MicOff size={28} aria-hidden="true" />
+              : <Mic size={28} aria-hidden="true" />
+            }
+          </button>
 
-      {/* Tap-on-map fallback when no GPS */}
-      {manualTap && (
-        <div className="mt-16">
-          <p className="text-sm text-muted" style={{ marginBottom: 6 }}>No GPS fix — tap the map near your neighbourhood:</p>
-          <MapView
-            pin={{ lat: gps?.lat || 19.0760, lng: gps?.lng || 72.8777, radius_m: 100 }}
-            constraints={[]}
-            candidates={[]}
-            onMapClick={handleMapTap}
-          />
+          {/* Mute TTS toggle (whisper mode) */}
+          <button
+            className="btn-icon"
+            onClick={() => setMuteTts(m => !m)}
+            aria-pressed={muteTts}
+            aria-label={muteTts ? 'Unmute voice output' : 'Mute voice output'}
+            title={muteTts ? 'Voice muted' : 'Voice on'}
+          >
+            {muteTts
+              ? <VolumeX size={20} color="var(--red)" aria-hidden="true" />
+              : <Volume2 size={20} aria-hidden="true" />
+            }
+          </button>
         </div>
-      )}
 
-      {/* Error */}
-      {error && (
-        <div className="card mt-16" style={{ borderColor: 'var(--red)', background: '#FEF2F2' }}>
-          <p style={{ color: 'var(--red)' }}>⚠️ {error}</p>
-          {!gps && (
-            <button className="btn btn-secondary mt-8" onClick={() => setManualTap(true)}>
-              🗺 Tap area on map
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Disambiguation question */}
-      {flow === 'DISAMBIGUATING' && result?.question && (
-        <div className="card mt-16" style={{ borderColor: 'var(--amber)', background: '#FFFBEB' }}>
-          <h3>🤔 {result.question.text}</h3>
-          <div className="flex flex-col gap-8 mt-8">
-            {result.question.options.map((opt, idx) => (
-              <button
-                key={idx}
-                className="btn btn-secondary w-full"
-                style={{ justifyContent: 'flex-start', minHeight: 48 }}
-                onClick={() => pickCandidatePin({ name: opt.label, lat: opt.lat, lng: opt.lng, score: 0.85, source: 'disambiguated' })}
-              >
-                {opt.label}
-              </button>
-            ))}
+        {/* Level meter (listening) */}
+        {flow === 'LISTENING' && (
+          <div style={{ marginBottom: 'var(--sp-3)' }}>
+            <div className="level-meter">
+              <div className="level-meter-fill" style={{ width: `${Math.round(level * 100)}%` }} />
+            </div>
+            <p className="mic-hint mt-2" aria-live="polite" aria-atomic="true">
+              {t.listening}
+            </p>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Correction mode ("nahi" -> top 3 candidates) */}
-      {flow === 'CORRECTING' && result?.candidates && (
-        <div className="card mt-16" style={{ borderColor: 'var(--amber)', background: '#FFFBEB' }}>
-          <h3>Kaunsi jagah sahi hai? (Speak "ek/do/teen" or tap)</h3>
-          <div className="flex flex-col gap-8 mt-8">
-            {result.candidates.slice(0, 3).map((cand, idx) => (
-              <button
-                key={idx}
-                className="btn btn-secondary w-full"
-                style={{ justifyContent: 'flex-start', minHeight: 48 }}
-                onClick={() => pickCandidatePin(cand)}
-              >
-                {idx + 1}. {cand.name} ({Math.round(cand.score * 100)}%)
-              </button>
-            ))}
+        {/* First-use hint */}
+        {!firstSuccess && flow === 'IDLE' && !showResult && (
+          <p className="mic-hint mb-3">
+            Tap the mic and describe a nearby landmark in your language
+          </p>
+        )}
+
+        {/* Loading steps */}
+        {isLoading && <LoadingSteps flow={flow} />}
+        {isLoading && (
+          <div style={{ padding: 'var(--sp-3)', borderRadius: 'var(--r-md)', background: 'var(--border)' }}>
+            <div className="skeleton" style={{ width: '70%', marginBottom: 8 }} />
+            <div className="skeleton" style={{ width: '50%' }} />
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Result */}
-      {result && result.pin && (flow === 'READBACK' || flow === 'CONFIRMED' || flow === 'SHARE_OFFER' || flow === 'DONE') && (
-        <div className="mt-16 flex flex-col gap-12">
-          <MapView
-            pin={result.pin}
-            constraints={result.constraints}
-            candidates={result.candidates}
-            onMapClick={handleMapTap}
-          />
+        {/* Interim transcript */}
+        {flow === 'LISTENING' && interimTranscript && (
+          <p
+            className="text-sm text-muted mt-2"
+            aria-live="polite"
+            style={{ fontStyle: 'italic' }}
+          >
+            {interimTranscript}
+          </p>
+        )}
 
-          {/* Readback (large text + dual Devanagari/Roman for hi) */}
-          <div className="card">
-            {!ttsVoiceOk && <p className="text-sm" style={{ color: '#854D0E', marginBottom: 4 }}>🔇 {t.noTTS}</p>}
-            <p style={{ fontSize: 20, fontWeight: 700 }}>📢 {result.readback?.text}</p>
-            {result.readback?.roman && (
-              <p className="text-sm text-muted" style={{ marginTop: 4 }}>{result.readback.roman}</p>
+        {/* Type instead */}
+        {flow !== 'LISTENING' && !showResult && !isLoading && (
+          <div className="mt-3">
+            {!showTypeInput ? (
+              <button className="btn-ghost" onClick={() => setShowTypeInput(true)}>
+                Type instead
+              </button>
+            ) : (
+              <div>
+                <textarea
+                  className="transcript-box"
+                  value={transcript}
+                  onChange={e => setTranscript(e.target.value)}
+                  placeholder="Hari Sweets ke saamne hoon, neele mandir ke peeche…"
+                  rows={2}
+                  aria-label="Type address description"
+                />
+                {transcript.trim() && (
+                  <button
+                    className="btn btn-primary w-full mt-2"
+                    onClick={() => resolveTranscript(transcript)}
+                  >
+                    <MapPin size={16} aria-hidden="true" />
+                    Find my pin
+                  </button>
+                )}
+              </div>
             )}
-            <div className="flex gap-8 mt-8" style={{ flexWrap: 'wrap' }}>
-              <ConfidenceChip confidence={result.confidence} />
-              {result.overpass_source === 'fixture' && (
-                <span className="chip demo">📦 Offline demo data</span>
+          </div>
+        )}
+
+        {/* Error */}
+        {error && (
+          <div
+            className="card mt-3"
+            style={{ borderColor: 'var(--red)', background: 'var(--red-bg)' }}
+            role="alert"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle size={16} color="var(--red)" aria-hidden="true" />
+              <p className="text-sm" style={{ color: 'var(--red)' }}>{error}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Disambiguation */}
+        {flow === 'DISAMBIGUATING' && result?.question && (
+          <div className="card mt-3">
+            <p className="font-semibold mb-3">{result.question.text}</p>
+            <div className="candidate-list">
+              {result.question.options.map((opt, idx) => (
+                <button
+                  key={idx}
+                  className="candidate-btn"
+                  onClick={() => pickCandidatePin({ name: opt.label, lat: opt.lat, lng: opt.lng, score: 0.85, source: 'disambiguated' })}
+                >
+                  <MapPin size={16} aria-hidden="true" />
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Correction */}
+        {flow === 'CORRECTING' && result?.candidates && (
+          <div className="card mt-3">
+            <p className="font-semibold mb-3">Which place is correct?</p>
+            <div className="candidate-list">
+              {result.candidates.slice(0, 3).map((cand, idx) => (
+                <button
+                  key={idx}
+                  className="candidate-btn"
+                  onClick={() => pickCandidatePin(cand)}
+                >
+                  <MapPin size={16} aria-hidden="true" />
+                  <span style={{ flex: 1 }}>{cand.name}</span>
+                  <span className="text-xs text-muted">{Math.round(cand.score * 100)}%</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Result bottom sheet */}
+        {showResult && result && (
+          <div className="bottom-sheet mt-3" role="region" aria-label="Location result">
+
+            {/* Readback */}
+            <p
+              className="font-bold"
+              style={{ fontSize: 'var(--text-lg)', lineHeight: 'var(--lh-body)', marginBottom: 'var(--sp-3)' }}
+              aria-live="polite"
+            >
+              {result.readback?.text}
+            </p>
+            {result.readback?.roman && (
+              <p className="text-sm text-muted mb-3">{result.readback.roman}</p>
+            )}
+
+            {/* DIGIPIN */}
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <span className="digipin-code" aria-label={`DIGIPIN: ${result.digipin}`}>
+                {result.digipin}
+              </span>
+              <button
+                className="btn btn-secondary"
+                onClick={handleCopyDigipin}
+                aria-label={copiedDigipin ? 'Copied!' : 'Copy DIGIPIN'}
+                style={{ minWidth: 72 }}
+              >
+                {copiedDigipin
+                  ? <><Check size={16} aria-hidden="true" /> Copied</>
+                  : <><Copy size={16} aria-hidden="true" /> Copy</>
+                }
+              </button>
+            </div>
+
+            {/* Confidence */}
+            <ConfidenceBar confidence={result.confidence} />
+
+            {/* Why this pin */}
+            <div className="mt-3">
+              <WhyThisPin result={result} />
+            </div>
+
+            {/* Privacy note */}
+            <p className="text-xs text-muted mt-3" style={{ lineHeight: 1.5 }}>
+              Anyone with this link can see this location.
+            </p>
+
+            {/* Action buttons */}
+            <div className="flex flex-col gap-2 mt-4">
+              {flow === 'READBACK' && (
+                <>
+                  <button
+                    className="btn btn-primary w-full"
+                    onClick={() => handleConfirm()}
+                    aria-label="Confirm this location"
+                  >
+                    <Check size={18} aria-hidden="true" />
+                    {t.confirm}
+                  </button>
+                  <button
+                    className="btn btn-secondary w-full"
+                    onClick={() => {
+                      if (result.candidates.length > 1) {
+                        setFlow('CORRECTING');
+                        speakOrShow('Kaun sa landmark galat hai?');
+                      } else { setFlow('IDLE'); setResult(null); setTranscript(''); }
+                    }}
+                  >
+                    {t.retry}
+                  </button>
+                </>
+              )}
+
+              {(flow === 'SHARE_OFFER' || flow === 'CONFIRMED') && (
+                <>
+                  <button
+                    className="btn btn-primary w-full"
+                    onClick={handleShare}
+                    aria-label="Share location with driver"
+                  >
+                    <Share2 size={18} aria-hidden="true" />
+                    {t.sendWhatsApp}
+                  </button>
+                  <button
+                    className="btn btn-secondary w-full"
+                    onClick={() => navigate(`/d/${encodeURIComponent(result.digipin || '')}?l=${lang}&t=${encodeURIComponent(transcript)}`)}
+                  >
+                    <Car size={18} aria-hidden="true" />
+                    {t.driverLink}
+                  </button>
+                </>
               )}
             </div>
           </div>
+        )}
 
-          {/* DIGIPIN */}
-          <div className="card">
-            <p className="text-sm text-muted">{t.digipin}</p>
-            <div className="flex items-center gap-12 mt-8" style={{ flexWrap: 'wrap' }}>
-              <span className="digipin-code">{result.digipin}</span>
-              <button className="btn btn-secondary" style={{ padding: '10px 16px', fontSize: 13, minHeight: 44 }} onClick={handleCopyDigipin}>
-                {copiedDigipin ? t.copied : t.copy}
-              </button>
-            </div>
-          </div>
-
-          {/* Confirm / Wrong */}
-          {flow === 'READBACK' && (
-            <div className="flex gap-12">
-              <button className="btn btn-primary" style={{ flex: 1, minHeight: 52 }} onClick={() => handleConfirm()}>
-                ✅ {t.confirm}
+        {/* Teach mode */}
+        {flow === 'TEACH' && result?.pin && (
+          <div className="card mt-3">
+            <p className="font-semibold mb-3">{t.teachMode}</p>
+            <input
+              className="transcript-box"
+              placeholder={t.teachQuestion}
+              style={{ height: 48 }}
+              onKeyDown={e => e.key === 'Enter' && handleTeachSave((e.target as HTMLInputElement).value)}
+              aria-label="Place name"
+            />
+            <div className="flex gap-2 mt-3">
+              <button
+                className="btn btn-primary"
+                style={{ flex: 1 }}
+                onClick={e => handleTeachSave((e.currentTarget.previousElementSibling as HTMLInputElement)?.value || '')}
+              >
+                Save
               </button>
               <button
                 className="btn btn-secondary"
-                style={{ flex: 1, minHeight: 52 }}
-                onClick={() => {
-                  if (result.candidates.length > 1) {
-                    setFlow('CORRECTING');
-                    speakOrShow('कौन सा लैंडमार्क गलत है?');
-                  } else {
-                    setFlow('IDLE');
-                    setResult(null);
-                    setTranscript('');
-                  }
-                }}
+                style={{ flex: 1 }}
+                onClick={() => startListening('teach')}
               >
-                ❌ {t.retry}
+                <Mic size={16} aria-hidden="true" />
+                Speak
               </button>
             </div>
-          )}
-
-          {/* Share */}
-          {(flow === 'SHARE_OFFER' || flow === 'CONFIRMED') && (
-            <div className="flex gap-12">
-              <button className="btn btn-primary" style={{ flex: 1, minHeight: 52 }} onClick={handleShare}>
-                📤 {t.sendWhatsApp}
-              </button>
-              <button
-                className="btn btn-secondary"
-                style={{ flex: 1, minHeight: 52 }}
-                onClick={() => navigate(`/d/${encodeURIComponent(result.digipin || '')}?l=${lang}&t=${encodeURIComponent(transcript)}`)}
-              >
-                🚗 {t.driverLink}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Teach mode */}
-      {flow === 'TEACH' && result?.pin && (
-        <div className="card mt-16">
-          <p style={{ fontWeight: 600 }}>{t.teachMode}</p>
-          <input
-            className="transcript-box mt-8"
-            placeholder={t.teachQuestion}
-            value={teachName}
-            onChange={e => setTeachName(e.target.value)}
-            style={{ height: 48 }}
-          />
-          <div className="flex gap-12 mt-8">
-            <button className="btn btn-primary" style={{ flex: 1, minHeight: 48 }} onClick={() => handleTeachSave(teachName)}>
-              💾 Save
-            </button>
-            <button className="btn btn-secondary" style={{ flex: 1, minHeight: 48 }} onClick={() => startListening('teach')}>
-              🎤 Speak
-            </button>
           </div>
-          {result.digipin && (
-            <div className="mt-8">
-              <p className="text-sm text-muted">{t.digipin}</p>
-              <span className="digipin-code">{result.digipin}</span>
-            </div>
-          )}
-        </div>
-      )}
+        )}
 
-      {/* Footer */}
-      <p className="text-sm text-muted text-center mt-16">{t.footer}</p>
+        <p className="text-xs text-muted text-center mt-5" style={{ paddingBottom: 'var(--sp-4)' }}>
+          {t.footer}
+        </p>
+      </div>
     </div>
   );
 }

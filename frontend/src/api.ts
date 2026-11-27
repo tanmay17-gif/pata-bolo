@@ -45,10 +45,12 @@ export interface ResolveResponse {
 
 export interface ConfigResponse {
   stt: string;
+  tts: string;
   llm: boolean;
   llm_provider?: string;
   overpass: string;
   demo: boolean;
+  lite: boolean;
 }
 
 export interface GuideStep {
@@ -113,4 +115,29 @@ export const api = {
     }),
 
   memory: () => apiFetch<{ aliases: unknown[]; count: number }>('/api/memory'),
+
+  models: () => apiFetch<Record<string, Record<string, { state: string; baked: boolean }>>>('/api/models'),
+
+  /** STT: upload WAV, get transcript. Returns null if server STT unavailable (use browser fallback). */
+  stt: async (wavBlob: Blob, lang: string): Promise<{ text: string; ms: number; engine: string } | null> => {
+    const form = new FormData();
+    form.append('audio', wavBlob, 'audio.wav');
+    form.append('lang', lang);
+    const resp = await fetch(BASE + '/api/stt', { method: 'POST', body: form });
+    if (resp.status === 503 || resp.status === 501) return null;
+    if (!resp.ok) return null;
+    return resp.json();
+  },
+
+  /** TTS: returns audio/wav URL or null if server TTS unavailable. */
+  tts: async (text: string, lang: string): Promise<Blob | null> => {
+    const resp = await fetch(BASE + '/api/tts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, lang }),
+    });
+    if (resp.status === 501 || resp.status === 503) return null;
+    if (!resp.ok) return null;
+    return resp.blob();
+  },
 };

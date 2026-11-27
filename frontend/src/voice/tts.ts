@@ -1,6 +1,7 @@
-// TTS – Web Speech Synthesis wrapper
+// TTS – tries server /api/tts first, falls back to browser speechSynthesis
 
 import { type Lang } from '../i18n/translations';
+import { api } from '../api';
 
 const LANG_CODES: Record<Lang, string> = {
   hi: 'hi-IN',
@@ -25,11 +26,8 @@ export function isTTSSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
-export function speak(text: string, lang: Lang, onEnd?: () => void, rate = 0.9): void {
-  if (!isTTSSupported()) {
-    onEnd?.();
-    return;
-  }
+function browserSpeak(text: string, lang: Lang, onEnd?: () => void, rate = 0.9): void {
+  if (!isTTSSupported()) { onEnd?.(); return; }
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = LANG_CODES[lang];
@@ -38,15 +36,33 @@ export function speak(text: string, lang: Lang, onEnd?: () => void, rate = 0.9):
   utter.rate = rate;
   utter.pitch = 1.0;
   let done = false;
-  const finish = () => {
-    if (!done) {
-      done = true;
-      onEnd?.();
-    }
-  };
+  const finish = () => { if (!done) { done = true; onEnd?.(); } };
   utter.onend = finish;
   utter.onerror = finish;
   window.speechSynthesis.speak(utter);
+}
+
+async function serverSpeak(text: string, lang: Lang, onEnd?: () => void): Promise<boolean> {
+  try {
+    const blob = await api.tts(text, lang);
+    if (!blob || blob.size < 10) return false;
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.onended = () => { URL.revokeObjectURL(url); onEnd?.(); };
+    audio.onerror = () => { URL.revokeObjectURL(url); onEnd?.(); };
+    await audio.play();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function speak(text: string, lang: Lang, onEnd?: () => void, rate = 0.9): Promise<void> {
+  // Try server TTS first (non-blocking); fall back to browser
+  const serverOk = await serverSpeak(text, lang, onEnd);
+  if (!serverOk) {
+    browserSpeak(text, lang, onEnd, rate);
+  }
 }
 
 export function cancelTTS(): void {
@@ -56,6 +72,6 @@ export function cancelTTS(): void {
 export function hasVoice(lang: Lang): boolean {
   if (!isTTSSupported()) return false;
   const voices = window.speechSynthesis.getVoices();
-  if (voices.length === 0) return true; // Voices still loading asynchronously; avoid false warning
+  if (voices.length === 0) return true; // async loading
   return pickVoice(lang) !== null;
 }
