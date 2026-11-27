@@ -69,6 +69,50 @@ export interface GuideResponse {
   route_coords?: Array<[number, number]>;
 }
 
+export interface CallTraceStep {
+  step: string;
+  ms: number;
+  detail: string;
+}
+
+export interface CallAction {
+  to: 'driver' | 'customer';
+  kind: 'speak' | 'show' | 'ask' | 'noop';
+  text: string;
+  lang: string;
+  payload: Record<string, any>;
+}
+
+export interface CallUtteranceResponse {
+  call_id: string;
+  intent: string;
+  entities: Record<string, any>;
+  status: string;
+  pin?: { lat: number; lng: number; radius_m: number } | null;
+  digipin?: string | null;
+  confidence?: number;
+  candidates?: Candidate[];
+  constraints?: Constraint[];
+  actions: CallAction[];
+  trace: CallTraceStep[];
+}
+
+export interface CallScriptScene {
+  id: string;
+  speaker: 'customer' | 'driver';
+  lang: string;
+  text: string;
+  fallback: CallUtteranceResponse;
+}
+
+export interface CallScript {
+  customer_lang: string;
+  driver_lang: string;
+  gps: GPS;
+  driver_pos: GPS;
+  scenes: CallScriptScene[];
+}
+
 const BASE = import.meta.env.DEV ? 'http://localhost:8000' : '';
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
@@ -154,4 +198,28 @@ export const api = {
     const blob = await resp.blob();
     return { blob, ms: msHeader ? Number(msHeader) : 0 };
   },
+
+  createCall: (customer_lang: string, driver_lang: string) =>
+    apiFetch<{ call_id: string; customer_lang: string; driver_lang: string }>('/api/call', {
+      method: 'POST',
+      body: JSON.stringify({ customer_lang, driver_lang }),
+    }),
+
+  callUtterance: (
+    callId: string,
+    body: {
+      speaker: 'customer' | 'driver';
+      text: string;
+      lang: string;
+      gps?: GPS | null;
+      driver_pos?: GPS | null;
+      use_fixture?: boolean;
+    }
+  ) =>
+    apiFetch<CallUtteranceResponse>(`/api/call/${encodeURIComponent(callId)}/utterance`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  callScript: () => apiFetch<CallScript>('/api/call-script'),
 };

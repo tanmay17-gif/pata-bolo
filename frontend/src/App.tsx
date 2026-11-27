@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
-import { Mic, Car, MapPin, Settings, AlertTriangle } from 'lucide-react';
+import { Mic, MapPin, Settings, AlertTriangle, Phone } from 'lucide-react';
 
 import CustomerPage from './pages/Customer';
 import DriverPage from './pages/Driver';
 import MemoryPage from './pages/Memory';
 import EmergencyPage from './pages/Emergency';
 import PrivacyPage from './pages/Privacy';
+import CallPage from './pages/Call';
+
+import './styles/call.css';
 
 import { TRANSLATIONS, LANG_NAMES, type Lang } from './i18n/translations';
 import { api, type ConfigResponse } from './api';
@@ -214,9 +217,9 @@ function BottomNav() {
   const path = location.pathname;
 
   const items = [
-    { icon: <Mic />, label: 'Speak', path: '/' },
-    { icon: <Car />, label: 'Driver', path: '/driver' },
-    { icon: <MapPin />, label: 'Memory', path: '/memory' },
+    { icon: <Mic strokeWidth={1.75} />, label: 'Speak', path: '/' },
+    { icon: <Phone strokeWidth={1.75} />, label: 'Call', path: '/call' },
+    { icon: <MapPin strokeWidth={1.75} />, label: 'Memory', path: '/memory' },
   ];
 
   return (
@@ -312,9 +315,11 @@ function AppShell({
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  // Call page has its own self-contained header/nav
+  const isCallPage = location.pathname === '/call';
   const hideHeaderOnPaths = ['/emergency', '/privacy'];
-  const showHeader = !hideHeaderOnPaths.some(p => location.pathname.startsWith(p));
-  const hideNavOnPaths = ['/emergency', '/d/', '/privacy'];
+  const showHeader = !isCallPage && !hideHeaderOnPaths.some(p => location.pathname.startsWith(p));
+  const hideNavOnPaths = ['/emergency', '/d/', '/privacy', '/call'];
   const showNav = !hideNavOnPaths.some(p => location.pathname.startsWith(p));
 
   return (
@@ -328,9 +333,10 @@ function AppShell({
         />
       )}
 
-      <div className="page-content">
+      <div className={isCallPage ? 'page-content page-content-call' : 'page-content'}>
         <Routes>
           <Route path="/" element={<CustomerPage />} />
+          <Route path="/call" element={<CallPage />} />
           <Route path="/driver" element={<DriverPage />} />
           <Route path="/d/:digipin" element={<DriverPage />} />
           <Route path="/memory" element={<MemoryPage />} />

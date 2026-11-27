@@ -1,0 +1,1126 @@
+/**
+ * Call page – simulated call layer between customer and driver.
+ * "Simulated call. Not connected to a phone network." is ALWAYS visible.
+ */
+import React, {
+  useState, useEffect, useRef, useCallback, useContext, useReducer,
+} from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Settings, Phone, PhoneOff, ChevronUp, Volume2, MapPin, Copy, Check, ExternalLink } from 'lucide-react';
+import { LangContext, ConfigContext, SettingsContext } from '../App';
+import { api, type CallUtteranceResponse, type CallScript } from '../api';
+import { type Lang, TRANSLATIONS } from '../i18n/translations';
+import { speak } from '../voice/tts';
+import { STTSession } from '../voice/stt';import MapView from '../map';
+
+// ── Types ──────────────────────────────────────────────────────────────────
+
+type Face = 'customer' | 'driver';
+
+interface Bubble {
+  id: string;
+  speaker: Face;
+  text: string;
+  lang: Lang;
+  intent?: string;
+}
+
+interface PinResult {
+  digipin: string;
+  confidence: number;
+  lat: number;
+  lng: number;
+  radius_m: number;
+  driverInstruction?: string;
+  driverLang?: Lang;
+  routeCoords?: Array<[number, number]>;
+  driverPos?: { lat: number; lng: number };
+  candidates?: Array<{ name: string; lat: number; lng: number; score: number; source?: string }>;
+  constraints?: Array<{ lat: number; lng: number; kind: string; landmark?: string }>;
+}
+
+interface TraceStep { step: string; ms: number; detail?: string }
+
+interface ReplayEvent {
+  ts: number;
+  speaker: Face;
+  text: string;
+  intent?: string;
+  actions?: CallUtteranceResponse['actions'];
+  trace?: TraceStep[];
+}
+
+type LayerNode = 'heard' | 'understood' | 'placed' | 'delivered' | 'idle';
+
+interface CallState {
+  callId: string | null;
+  face: Face;
+  autoFollow: boolean;
+  lastDwellAt: number;
+  isSpeaking: boolean;
+  bubbles: Bubble[];
+  pin: PinResult | null;
+  layerStatus: LayerNode;
+  layerText: string;
+  trace: TraceStep[];
+  timerSec: number;
+  demoRunning: boolean;
+  replaying: boolean;
+  replayEvents: ReplayEvent[];
+  replayIdx: number;
+  replaySpeed: 1 | 2;
+  driverLang: Lang;
+  customerLang: Lang;
+  driverPos: { lat: number; lng: number } | null;
+  copied: boolean;
+  sheetOpen: boolean;
+  sheetTab: 'trace' | 'connect';
+}
+
+type Action =
+  | { type: 'FLIP'; face: Face; manual?: boolean }
+  | { type: 'AUTO_FLIP'; face: Face }
+  | { type: 'SET_SPEAKING'; v: boolean }
+  | { type: 'ADD_BUBBLE'; b: Bubble }
+  | { type: 'SET_PIN'; pin: PinResult | null }
+  | { type: 'SET_LAYER'; status: LayerNode; text: string; trace?: TraceStep[] }
+  | { type: 'TICK' }
+  | { type: 'SET_CALL_ID'; id: string }
+  | { type: 'SET_DEMO'; v: boolean }
+  | { type: 'SET_REPLAY'; events: ReplayEvent[] }
+  | { type: 'REPLAY_SEEK'; idx: number }
+  | { type: 'REPLAY_SPEED'; v: 1 | 2 }
+  | { type: 'SET_REPLAYING'; v: boolean }
+  | { type: 'SET_DRIVER_LANG'; lang: Lang }
+  | { type: 'SET_CUSTOMER_LANG'; lang: Lang }
+  | { type: 'SET_DRIVER_POS'; pos: { lat: number; lng: number } | null }
+  | { type: 'COPIED' }
+  | { type: 'SHEET_OPEN'; v: boolean }
+  | { type: 'SHEET_TAB'; v: 'trace' | 'connect' }
+  | { type: 'AUTO_FOLLOW_ON' };
+
+const DWELL_MS = 1200;
+
+function reducer(s: CallState, a: Action): CallState {
+  switch (a.type) {
+    case 'FLIP':
+      return { ...s, face: a.face, autoFollow: a.manual ? false : s.autoFollow, lastDwellAt: Date.now() };
+    case 'AUTO_FLIP':
+      if (!s.autoFollow) return s;
+      if (s.face === a.face) return s;
+      if (Date.now() - s.lastDwellAt < DWELL_MS) return s;
+      return { ...s, face: a.face, lastDwellAt: Date.now() };
+    case 'SET_SPEAKING':
+      return { ...s, isSpeaking: a.v };
+    case 'ADD_BUBBLE':
+      return { ...s, bubbles: [...s.bubbles, a.b] };
+    case 'SET_PIN':
+      return { ...s, pin: a.pin };
+    case 'SET_LAYER':
+      return { ...s, layerStatus: a.status, layerText: a.text, trace: a.trace ?? s.trace };
+    case 'TICK':
+      return { ...s, timerSec: s.timerSec + 1 };
+    case 'SET_CALL_ID':
+      return { ...s, callId: a.id };
+    case 'SET_DEMO':
+      return { ...s, demoRunning: a.v };
+    case 'SET_REPLAY':
+      return { ...s, replayEvents: a.events, replaying: false, replayIdx: 0 };
+    case 'REPLAY_SEEK':
+      return { ...s, replayIdx: a.idx };
+    case 'REPLAY_SPEED':
+      return { ...s, replaySpeed: a.v };
+    case 'SET_REPLAYING':
+      return { ...s, replaying: a.v };
+    case 'SET_DRIVER_LANG':
+      return { ...s, driverLang: a.lang };
+    case 'SET_CUSTOMER_LANG':
+      return { ...s, customerLang: a.lang };
+    case 'SET_DRIVER_POS':
+      return { ...s, driverPos: a.pos };
+    case 'COPIED':
+      return { ...s, copied: true };
+    case 'SHEET_OPEN':
+      return { ...s, sheetOpen: a.v };
+    case 'SHEET_TAB':
+      return { ...s, sheetTab: a.v };
+    case 'AUTO_FOLLOW_ON':
+      return { ...s, autoFollow: true };
+    default:
+      return s;
+  }
+}
+
+const initState: CallState = {
+  callId: null,
+  face: 'customer',
+  autoFollow: true,
+  lastDwellAt: 0,
+  isSpeaking: false,
+  bubbles: [],
+  pin: null,
+  layerStatus: 'idle',
+  layerText: '',
+  trace: [],
+  timerSec: 0,
+  demoRunning: false,
+  replaying: false,
+  replayEvents: [],
+  replayIdx: 0,
+  replaySpeed: 1,
+  driverLang: 'ta',
+  customerLang: 'hi',
+  driverPos: { lat: 19.0732, lng: 72.8750 },
+  copied: false,
+  sheetOpen: false,
+  sheetTab: 'trace',
+};
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function fmtTimer(sec: number): string {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(sec % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+const LANGS: Lang[] = ['hi', 'en', 'mr', 'ta'];
+const LANG_LABELS: Record<Lang, string> = { hi: 'हिन्दी', en: 'English', mr: 'मराठी', ta: 'தமிழ்' };
+
+function LangPicker({ value, onChange, label }: { value: Lang; onChange: (l: Lang) => void; label: string }) {
+  return (
+    <select
+      className="call-lang-picker"
+      value={value}
+      onChange={e => onChange(e.target.value as Lang)}
+      aria-label={label}
+    >
+      {LANGS.map(l => <option key={l} value={l}>{LANG_LABELS[l]}</option>)}
+    </select>
+  );
+}
+
+function ConfBar({ c }: { c: number }) {
+  const cls = c >= 0.8 ? 'conf-high' : c >= 0.6 ? 'conf-medium' : 'conf-low';
+  return (
+    <div className={cls} style={{ marginTop: 4 }}>
+      <div className="conf-bar">
+        <div className="conf-bar-fill" style={{ width: `${Math.round(c * 100)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+// ── Layer strip ────────────────────────────────────────────────────────────
+
+const NODES: Array<{ key: LayerNode; label: string }> = [
+  { key: 'heard', label: 'Heard' },
+  { key: 'understood', label: 'Understood' },
+  { key: 'placed', label: 'Placed' },
+  { key: 'delivered', label: 'Delivered' },
+];
+const NODE_ORDER: Record<string, number> = { heard: 0, understood: 1, placed: 2, delivered: 3, idle: -1 };
+
+function LayerStrip({
+  status, text, trace, pin,
+  sheetOpen, sheetTab, dispatch,
+  demoRunning,
+}: {
+  status: LayerNode;
+  text: string;
+  trace: TraceStep[];
+  pin: PinResult | null;
+  sheetOpen: boolean;
+  sheetTab: 'trace' | 'connect';
+  dispatch: React.Dispatch<Action>;
+  demoRunning: boolean;
+}) {
+  const activeIdx = NODE_ORDER[status] ?? -1;
+  const processing = status !== 'idle' && status !== 'delivered';
+
+  return (
+    <div className="layer-strip" role="complementary" aria-label="Pata Bolo layer status">
+      {/* collapsed bar */}
+      <button
+        className="layer-strip-bar"
+        onClick={() => dispatch({ type: 'SHEET_OPEN', v: !sheetOpen })}
+        aria-expanded={sheetOpen}
+        aria-controls="layer-sheet"
+      >
+        <div className="layer-nodes">
+          {NODES.map((n, i) => {
+            const done = activeIdx > i;
+            const active = activeIdx === i;
+            return (
+              <React.Fragment key={n.key}>
+                <div
+                  className={`layer-node${done ? ' done' : active ? ' active' : ''}`}
+                  aria-label={`${n.label}${done ? ' done' : active ? ' active' : ''}`}
+                >
+                  <div className="layer-node-dot" />
+                  <span className="layer-node-label">{n.label}</span>
+                </div>
+                {i < NODES.length - 1 && (
+                  <div className={`layer-connector${processing && active ? ' traveling' : done ? ' done' : ''}`}>
+                    <div className="layer-connector-line" />
+                    {processing && active && <div className="layer-traveling-dot" />}
+                  </div>
+                )}
+              </React.Fragment>
+            );
+          })}
+        </div>
+        <div className="layer-strip-meta">
+          {demoRunning && <span className="call-badge">Scripted demo</span>}
+          <span className="layer-strip-text">{text || 'Tap the mic or run the demo.'}</span>
+          <ChevronUp size={14} strokeWidth={1.75} style={{ opacity: 0.5, transform: sheetOpen ? 'rotate(180deg)' : undefined }} />
+        </div>
+      </button>
+
+      {/* expanded sheet */}
+      {sheetOpen && (
+        <div id="layer-sheet" className="layer-sheet" role="dialog" aria-modal="false" aria-label="Layer details">
+          <div className="layer-sheet-tabs" role="tablist">
+            {(['trace', 'connect'] as const).map(tab => (
+              <button
+                key={tab}
+                className={`layer-tab-btn${sheetTab === tab ? ' active' : ''}`}
+                role="tab"
+                aria-selected={sheetTab === tab}
+                onClick={() => dispatch({ type: 'SHEET_TAB', v: tab })}
+              >
+                {tab === 'trace' ? 'Trace' : 'How it connects'}
+              </button>
+            ))}
+          </div>
+
+          {sheetTab === 'trace' && (
+            <div className="layer-trace" role="tabpanel">
+              {trace.length === 0 ? (
+                <p className="text-muted text-sm" style={{ padding: '12px 0' }}>No trace yet. Send an utterance first.</p>
+              ) : (
+                <table className="trace-table">
+                  <thead>
+                    <tr><th>Step</th><th>ms</th><th>Detail</th></tr>
+                  </thead>
+                  <tbody>
+                    {trace.map((row, i) => (
+                      <tr key={i}>
+                        <td>{row.step}</td>
+                        <td className="trace-ms">{row.ms.toFixed(1)}</td>
+                        <td>{row.detail ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {pin && (
+                <div className="trace-map-wrap">
+                  <MapView
+                    pin={{ lat: pin.lat, lng: pin.lng, radius_m: pin.radius_m }}
+                    constraints={pin.constraints ?? []}
+                    candidates={pin.candidates ?? []}
+                    driverPos={pin.driverPos}
+                    routeCoords={pin.routeCoords}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {sheetTab === 'connect' && (
+            <div className="layer-connect" role="tabpanel">
+              <ConnectDiagram />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ConnectDiagram() {
+  const [view, setView] = useState<'today' | 'next'>('today');
+  return (
+    <div className="connect-diagram">
+      <div className="connect-tabs">
+        <button className={`connect-tab${view === 'today' ? ' active' : ''}`} onClick={() => setView('today')}>
+          Today (this prototype)
+        </button>
+        <button className={`connect-tab${view === 'next' ? ' active' : ''}`} onClick={() => setView('next')}>
+          Next (live calls)
+        </button>
+      </div>
+      {view === 'today' ? (
+        <svg className="connect-svg" viewBox="0 0 320 80" aria-label="Architecture diagram: today">
+          <rect x="2" y="20" width="80" height="40" rx="8" fill="var(--surface)" stroke="var(--border)" strokeWidth="1.5" />
+          <text x="42" y="43" textAnchor="middle" className="svg-label">Customer face</text>
+          <rect x="120" y="20" width="80" height="40" rx="8" fill="var(--accent)" opacity="0.15" stroke="var(--accent)" strokeWidth="1.5" />
+          <text x="160" y="43" textAnchor="middle" className="svg-label svg-accent">Pata Bolo layer</text>
+          <rect x="238" y="20" width="80" height="40" rx="8" fill="var(--ink)" stroke="var(--border)" strokeWidth="1.5" />
+          <text x="278" y="43" textAnchor="middle" className="svg-label svg-light">Driver face</text>
+          <line x1="82" y1="40" x2="120" y2="40" stroke="var(--border)" strokeWidth="1.5" />
+          <line x1="200" y1="40" x2="238" y2="40" stroke="var(--border)" strokeWidth="1.5" />
+        </svg>
+      ) : (
+        <>
+          <svg className="connect-svg" viewBox="0 0 320 100" aria-label="Architecture diagram: next (planned)">
+            <rect x="2" y="30" width="60" height="40" rx="8" fill="var(--surface)" stroke="var(--border)" strokeWidth="1.5" />
+            <text x="32" y="48" textAnchor="middle" className="svg-label">Customer</text>
+            <text x="32" y="62" textAnchor="middle" className="svg-label">phone</text>
+            <rect x="80" y="30" width="70" height="40" rx="8" fill="var(--surface)" stroke="var(--border)" strokeWidth="1.5" />
+            <text x="115" y="48" textAnchor="middle" className="svg-label">Telephony</text>
+            <text x="115" y="62" textAnchor="middle" className="svg-label">provider</text>
+            <rect x="168" y="30" width="70" height="40" rx="8" fill="var(--accent)" opacity="0.15" stroke="var(--accent)" strokeWidth="1.5" />
+            <text x="203" y="48" textAnchor="middle" className="svg-label svg-accent">Pata Bolo</text>
+            <text x="203" y="62" textAnchor="middle" className="svg-label svg-accent">layer</text>
+            <rect x="256" y="30" width="62" height="40" rx="8" fill="var(--ink)" stroke="var(--border)" strokeWidth="1.5" />
+            <text x="287" y="48" textAnchor="middle" className="svg-label svg-light">Driver</text>
+            <text x="287" y="62" textAnchor="middle" className="svg-label svg-light">phone</text>
+            <line x1="62" y1="50" x2="80" y2="50" stroke="var(--border)" strokeWidth="1.5" />
+            <line x1="150" y1="50" x2="168" y2="50" stroke="var(--border)" strokeWidth="1.5" />
+            <line x1="238" y1="50" x2="256" y2="50" stroke="var(--border)" strokeWidth="1.5" />
+          </svg>
+          <p className="connect-planned-note">Planned, not implemented. An AI assistant should be disclosed on the call. Telephony provider is an option to evaluate.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── Bubble ─────────────────────────────────────────────────────────────────
+
+function SpeechBubble({ b, isSelf }: { b: Bubble; isSelf: boolean }) {
+  return (
+    <div className={`call-bubble${isSelf ? ' self' : ' other'}`}>
+      <div className="call-bubble-text">{b.text}</div>
+      <div className="call-bubble-meta">
+        <span className="call-bubble-lang">{LANG_LABELS[b.lang]}</span>
+        {b.intent && b.intent !== 'OTHER' && <span className="call-bubble-intent">{b.intent.toLowerCase().replace(/_/g, ' ')}</span>}
+      </div>
+    </div>
+  );
+}
+
+// ── Customer face ──────────────────────────────────────────────────────────
+
+function CustomerFace({
+  state, dispatch, onUtterance, onFlip,
+}: {
+  state: CallState;
+  dispatch: React.Dispatch<Action>;
+  onUtterance: (text: string) => Promise<void>;
+  onFlip: () => void;
+}) {
+  const [inputText, setInputText] = useState('');
+  const [showType, setShowType] = useState(false);
+  const [micActive, setMicActive] = useState(false);
+  const sttRef = useRef<STTSession | null>(null);
+  const bubbleEndRef = useRef<HTMLDivElement>(null);
+
+  const customerBubbles = state.bubbles.filter(b => b.speaker === 'customer' || b.speaker === 'driver');
+
+  useEffect(() => {
+    bubbleEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [state.bubbles.length]);
+
+  
+
+  const startMic = useCallback(async () => {
+    if (micActive || state.isSpeaking) return;
+    dispatch({ type: 'SET_LAYER', status: 'heard', text: 'Listening…' });
+    setMicActive(true);
+    const session = new STTSession(state.customerLang, false);
+    sttRef.current = session;
+    await session.start({
+      onStart: () => {},
+      onEnd: () => { setMicActive(false); sttRef.current = null; },
+      onError: () => { setMicActive(false); sttRef.current = null; },
+      onResult: async (result) => {
+        if (result.final && result.transcript.trim()) {
+          setMicActive(false);
+          sttRef.current = null;
+          await onUtterance(result.transcript);
+        }
+      },
+    });
+  }, [micActive, state.isSpeaking, state.customerLang, dispatch, onUtterance]);
+
+  const stopMic = useCallback(() => {
+    sttRef.current?.stop();
+    sttRef.current = null;
+    setMicActive(false);
+  }, []);
+
+  const sendText = async () => {
+    const t = inputText.trim();
+    if (!t) return;
+    setInputText('');
+    await onUtterance(t);
+  };
+
+  const examplePhrase = 'Hari Sweets ke saamne hoon, neele mandir ke peeche';
+
+  return (
+    <div className="call-face call-face-customer">
+      {/* header */}
+      <div className="call-face-header">
+        <div>
+          <div className="call-contact-name">Driver Ramesh</div>
+          <div className="call-ai-label">Pata Bolo (AI) is helping on this call</div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <LangPicker
+            value={state.customerLang}
+            onChange={l => dispatch({ type: 'SET_CUSTOMER_LANG', lang: l })}
+            label="Customer language"
+          />
+          <button className="call-flip-btn" onClick={onFlip} aria-label="Flip phone view">
+            <Phone size={16} strokeWidth={1.75} />
+          </button>
+        </div>
+      </div>
+
+      {/* bubbles */}
+      <div className="call-bubbles" role="log" aria-label="Conversation">
+        {customerBubbles.length === 0 && (
+          <div className="call-empty">
+            <p className="text-muted text-sm">Say where you are. For example:</p>
+            <button
+              className="call-example-phrase"
+              onClick={() => onUtterance(examplePhrase)}
+            >
+              "{examplePhrase}"
+            </button>
+          </div>
+        )}
+        {customerBubbles.map(b => (
+          <SpeechBubble key={b.id} b={b} isSelf={b.speaker === 'customer'} />
+        ))}
+        <div ref={bubbleEndRef} />
+      </div>
+
+      {/* pin result */}
+      {state.pin && (
+        <PinResultCard pin={state.pin} dispatch={dispatch} copied={state.copied} customerLang={state.customerLang} />
+      )}
+
+      {/* mic / TTS indicator */}
+      {state.isSpeaking ? (
+        <div className="call-speaking-indicator" role="status" aria-live="polite">
+          <Volume2 size={18} strokeWidth={1.75} />
+          <span>Pata Bolo is speaking</span>
+        </div>
+      ) : (
+        <div className="call-mic-area">
+          <button
+            className={`call-mic-btn${micActive ? ' active' : ''}`}
+            onPointerDown={startMic}
+            onPointerUp={stopMic}
+            aria-label={micActive ? 'Stop recording' : 'Hold to speak'}
+            aria-pressed={micActive}
+            style={{}}
+          >
+            <div className="call-mic-ring" />
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="9" y="2" width="6" height="13" rx="3" />
+              <path d="M5 10a7 7 0 0 0 14 0" />
+              <line x1="12" y1="17" x2="12" y2="22" />
+              <line x1="8" y1="22" x2="16" y2="22" />
+            </svg>
+          </button>
+          <span className="call-mic-hint">{micActive ? 'Listening…' : 'Hold to speak'}</span>
+        </div>
+      )}
+
+      {/* type instead */}
+      {!showType && (
+        <button className="call-text-link" onClick={() => setShowType(true)}>Type instead</button>
+      )}
+      {showType && (
+        <div className="call-type-row">
+          <input
+            className="call-type-input"
+            value={inputText}
+            onChange={e => setInputText(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') sendText(); }}
+            placeholder="Type your location…"
+            aria-label="Type your location"
+          />
+          <button className="btn-primary call-send-btn" onClick={sendText} disabled={!inputText.trim()}>
+            Send
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PinResultCard({
+  pin, dispatch, copied, customerLang,
+}: {
+  pin: PinResult;
+  dispatch: React.Dispatch<Action>;
+  copied: boolean;
+  customerLang: Lang;
+}) {
+  const handleCopy = useCallback(async () => {
+    await navigator.clipboard.writeText(pin.digipin).catch(() => {});
+    dispatch({ type: 'COPIED' });
+    setTimeout(() => dispatch({ type: 'COPIED' }), 2000);
+  }, [pin.digipin, dispatch]);
+
+  const handleDriverLink = useCallback(async () => {
+    try {
+      const result = await api.signLink(pin.digipin, customerLang);
+      window.open(result.url, '_blank', 'noopener');
+    } catch {
+      window.open(`/d/${encodeURIComponent(pin.digipin)}?l=${customerLang}`, '_blank', 'noopener');
+    }
+  }, [pin.digipin, customerLang]);
+
+  return (
+    <div className="call-pin-card">
+      <div className="call-pin-row">
+        <div>
+          <div className="call-pin-label">DIGIPIN</div>
+          <div className="call-pin-value">{pin.digipin}</div>
+        </div>
+        <button
+          className="call-copy-btn"
+          onClick={handleCopy}
+          aria-label="Copy DIGIPIN"
+        >
+          {copied ? <Check size={15} strokeWidth={1.75} /> : <Copy size={15} strokeWidth={1.75} />}
+        </button>
+      </div>
+      <ConfBar c={pin.confidence} />
+      <div className="call-pin-sent">Sent to driver</div>
+      <div className="call-pin-actions">
+        <button className="call-text-link" onClick={() => dispatch({ type: 'SET_PIN', pin: null })}>
+          Not right?
+        </button>
+        <button className="call-text-link" onClick={handleDriverLink}>
+          <ExternalLink size={13} strokeWidth={1.75} style={{ marginRight: 4, verticalAlign: -2 }} />
+          Use a real second phone
+        </button>
+      </div>
+      <p className="call-pin-privacy">Anyone with this link can see this location.</p>
+    </div>
+  );
+}
+
+// ── Driver face ────────────────────────────────────────────────────────────
+
+function DriverFace({
+  state, dispatch, onUtterance, onFlip,
+}: {
+  state: CallState;
+  dispatch: React.Dispatch<Action>;
+  onUtterance: (text: string, speaker: Face) => Promise<void>;
+  onFlip: () => void;
+}) {
+  const [micActive, setMicActive] = useState(false);
+  const sttRef = useRef<STTSession | null>(null);
+
+  const driverBubbles = state.bubbles.filter(b => b.speaker === 'driver');
+  const lastAction = driverBubbles[driverBubbles.length - 1];
+
+  const startDriverMic = useCallback(async () => {
+    if (micActive || state.isSpeaking) return;
+    setMicActive(true);
+    const session = new STTSession(state.driverLang, false);
+    sttRef.current = session;
+    await session.start({
+      onStart: () => {},
+      onEnd: () => { setMicActive(false); sttRef.current = null; },
+      onError: () => { setMicActive(false); sttRef.current = null; },
+      onResult: async (result) => {
+        if (result.final && result.transcript.trim()) {
+          setMicActive(false);
+          sttRef.current = null;
+          await onUtterance(result.transcript, 'driver');
+        }
+      },
+    });
+  }, [micActive, state.isSpeaking, state.driverLang, onUtterance]);
+
+  const stopDriverMic = useCallback(() => {
+    sttRef.current?.stop();
+    sttRef.current = null;
+    setMicActive(false);
+  }, []);
+
+  const mapPin = state.pin ? { lat: state.pin.lat, lng: state.pin.lng, radius_m: state.pin.radius_m } : null;
+
+  return (
+    <div className="call-face call-face-driver">
+      {/* header */}
+      <div className="call-face-header call-face-header-dark">
+        <div>
+          <div className="call-contact-name call-contact-name-light">Customer Asha</div>
+          <div className="call-ai-label call-ai-label-muted">Pata Bolo (AI) is helping on this call</div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <LangPicker
+            value={state.driverLang}
+            onChange={l => dispatch({ type: 'SET_DRIVER_LANG', lang: l })}
+            label="Driver language"
+          />
+          <button className="call-flip-btn call-flip-btn-light" onClick={onFlip} aria-label="Flip phone view">
+            <Phone size={16} strokeWidth={1.75} />
+          </button>
+        </div>
+      </div>
+
+      {/* map */}
+      <div className="call-driver-map">
+        {mapPin ? (
+          <MapView
+            pin={mapPin}
+            constraints={state.pin?.constraints ?? []}
+            candidates={state.pin?.candidates ?? []}
+            driverPos={state.driverPos ?? undefined}
+            onDriverDrag={(lat, lng) => dispatch({ type: 'SET_DRIVER_POS', pos: { lat, lng } })}
+            routeCoords={state.pin?.routeCoords}
+          />
+        ) : (
+          <div className="call-driver-map-empty">
+            <MapPin size={28} strokeWidth={1.75} style={{ color: 'var(--muted)', marginBottom: 8 }} />
+            <span className="text-muted text-sm">Customer location will appear here</span>
+          </div>
+        )}
+      </div>
+
+      {/* instruction */}
+      {lastAction && (
+        <div className="call-driver-instruction" aria-live="polite">
+          {lastAction.text}
+        </div>
+      )}
+
+      {/* driver actions */}
+      <div className="call-driver-actions">
+        <button
+          className="call-driver-btn"
+          onClick={() => onUtterance('Phir se bolo, samajh nahin aaya', 'driver')}
+        >
+          Phir se bolo
+        </button>
+        <button
+          className="call-driver-btn call-driver-btn-arrived"
+          onClick={() => onUtterance('Pahunch gaya', 'driver')}
+        >
+          Pahunch gaya
+        </button>
+        <button
+          className={`call-driver-btn call-driver-btn-mic${micActive ? ' active' : ''}`}
+          onPointerDown={startDriverMic}
+          onPointerUp={stopDriverMic}
+          aria-label={micActive ? 'Stop' : 'Ask or update'}
+          aria-pressed={micActive}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="9" y="2" width="6" height="13" rx="3" />
+            <path d="M5 10a7 7 0 0 0 14 0" />
+            <line x1="12" y1="17" x2="12" y2="22" />
+            <line x1="8" y1="22" x2="16" y2="22" />
+          </svg>
+          {micActive ? 'Listening…' : 'Ask or update'}
+        </button>
+      </div>
+
+      {/* translation line */}
+      {driverBubbles.length > 0 && (
+        <div className="call-translation-line">
+          Customer ({LANG_LABELS[state.customerLang]}): {state.bubbles.filter(b => b.speaker === 'customer').slice(-1)[0]?.text ?? '…'}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Replay bar ────────────────────────────────────────────────────────────
+
+function ReplayBar({
+  events, idx, speed, replaying, dispatch,
+}: {
+  events: ReplayEvent[];
+  idx: number;
+  speed: 1 | 2;
+  replaying: boolean;
+  dispatch: React.Dispatch<Action>;
+}) {
+  if (events.length === 0) return null;
+  return (
+    <div className="call-replay-bar">
+      <button
+        className="call-text-link"
+        onClick={() => dispatch({ type: 'SET_REPLAYING', v: !replaying })}
+        aria-label={replaying ? 'Pause replay' : 'Play replay'}
+      >
+        {replaying ? 'Pause' : 'Replay'}
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={events.length - 1}
+        value={idx}
+        onChange={e => dispatch({ type: 'REPLAY_SEEK', idx: Number(e.target.value) })}
+        className="call-replay-scrubber"
+        aria-label="Call replay timeline"
+        aria-valuetext={`Event ${idx + 1} of ${events.length}: ${events[idx]?.text ?? ''}`}
+      />
+      <button
+        className="call-text-link"
+        onClick={() => dispatch({ type: 'REPLAY_SPEED', v: speed === 1 ? 2 : 1 })}
+        aria-label={`Playback speed ${speed}x`}
+      >
+        {speed}×
+      </button>
+    </div>
+  );
+}
+
+// ── Flip card ─────────────────────────────────────────────────────────────
+
+function FlipCard({
+  face, state, dispatch, onCustomerUtterance, onDriverUtterance,
+}: {
+  face: Face;
+  state: CallState;
+  dispatch: React.Dispatch<Action>;
+  onCustomerUtterance: (text: string) => Promise<void>;
+  onDriverUtterance: (text: string, speaker: Face) => Promise<void>;
+}) {
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const touchStartX = useRef<number | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+  };
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(dx) > 50) {
+      dispatch({ type: 'FLIP', face: dx < 0 ? 'driver' : 'customer', manual: true });
+    }
+  };
+
+  const flipTo = (f: Face) => dispatch({ type: 'FLIP', face: f, manual: true });
+
+  return (
+    <div
+      className={`call-flipcard-scene${prefersReduced ? ' reduced' : ''}`}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
+      <div
+        className={`call-flipcard${face === 'driver' ? ' flipped' : ''}`}
+        style={{ transition: prefersReduced ? 'opacity 150ms' : 'transform 450ms ease-out' }}
+      >
+        <div className="call-flipcard-face call-flipcard-front" aria-hidden={face !== 'customer'} {...(face !== 'customer' ? { inert: '' } : {})}>
+          <CustomerFace state={state} dispatch={dispatch} onUtterance={onCustomerUtterance} onFlip={() => flipTo('driver')} />
+        </div>
+        <div className="call-flipcard-face call-flipcard-back" aria-hidden={face !== 'driver'} {...(face !== 'driver' ? { inert: '' } : {})}>
+          <DriverFace state={state} dispatch={dispatch} onUtterance={onDriverUtterance} onFlip={() => flipTo('customer')} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Main page ──────────────────────────────────────────────────────────────
+
+export default function CallPage() {
+  const [state, dispatch] = useReducer(reducer, initState);
+  const [searchParams] = useSearchParams();
+  const pitchMode = searchParams.get('pitch') === '1';
+  const { lang } = useContext(LangContext);
+  const liveRegionRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Timer
+  useEffect(() => {
+    timerRef.current = setInterval(() => dispatch({ type: 'TICK' }), 1000);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, []);
+
+  // Screen wake lock (pitch mode)
+  useEffect(() => {
+    if (!pitchMode) return;
+    let wakeLock: WakeLockSentinel | null = null;
+    navigator.wakeLock?.request('screen').then(wl => { wakeLock = wl; }).catch(() => {});
+    return () => { wakeLock?.release().catch(() => {}); };
+  }, [pitchMode]);
+
+  // Announce flips
+  useEffect(() => {
+    if (liveRegionRef.current) {
+      liveRegionRef.current.textContent =
+        state.face === 'driver' ? 'Showing the driver\'s phone' : 'Showing the customer\'s phone';
+    }
+  }, [state.face]);
+
+  // Replay
+  useEffect(() => {
+    if (!state.replaying || state.replayEvents.length === 0) return;
+    if (state.replayIdx >= state.replayEvents.length) {
+      dispatch({ type: 'SET_REPLAYING', v: false });
+      return;
+    }
+    const delay = state.replaySpeed === 2 ? 750 : 1500;
+    const t = setTimeout(() => {
+      dispatch({ type: 'REPLAY_SEEK', idx: state.replayIdx + 1 });
+    }, delay);
+    return () => clearTimeout(t);
+  }, [state.replaying, state.replayIdx, state.replaySpeed, state.replayEvents.length]);
+
+  // ── Core utterance handler ──────────────────────────────────────────────
+
+  const ensureCallId = useCallback(async (): Promise<string> => {
+    if (state.callId) return state.callId;
+    const res = await api.createCall(state.customerLang, state.driverLang);
+    dispatch({ type: 'SET_CALL_ID', id: res.call_id });
+    return res.call_id;
+  }, [state.callId, state.customerLang, state.driverLang]);
+
+  const applyResult = useCallback((res: CallUtteranceResponse, speaker: Face, text: string, speechLang: Lang) => {
+    dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-${speaker}`, speaker, text, lang: speechLang, intent: res.intent } });
+    dispatch({ type: 'SET_LAYER', status: 'heard', text: `Intent: ${res.intent}`, trace: res.trace });
+
+    // Record for replay
+    const evt: ReplayEvent = { ts: Date.now(), speaker, text, intent: res.intent, actions: res.actions, trace: res.trace };
+    dispatch({ type: 'SET_REPLAY', events: [...state.replayEvents, evt] });
+
+    // Apply actions
+    for (const action of res.actions ?? []) {
+      if (action.kind === 'show' && action.payload?.digipin) {
+        // pin result
+        const guide = res.actions?.find(a => a.to === 'driver')?.payload?.guide;
+        dispatch({
+          type: 'SET_PIN',
+          pin: {
+            digipin: action.payload.digipin,
+            confidence: res.confidence ?? 0.7,
+            lat: res.pin?.lat ?? 19.0760,
+            lng: res.pin?.lng ?? 72.8777,
+            radius_m: res.pin?.radius_m ?? 50,
+            driverInstruction: res.actions?.find(a => a.to === 'driver' && a.kind === 'speak')?.text,
+            driverLang: state.driverLang,
+            routeCoords: guide?.route_coords,
+            driverPos: state.driverPos ?? undefined,
+            candidates: res.candidates ?? [],
+            constraints: res.constraints ?? [],
+          },
+        });
+        dispatch({ type: 'SET_LAYER', status: 'delivered', text: `Pin placed: ${action.payload.digipin}`, trace: res.trace });
+        dispatch({ type: 'AUTO_FLIP', face: 'customer' });
+
+        // Add driver bubble with instruction
+        const driverAction = res.actions?.find(a => a.to === 'driver' && a.kind === 'speak');
+        if (driverAction) {
+          dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-drv`, speaker: 'driver', text: driverAction.text, lang: state.driverLang } });
+        }
+      } else if (action.kind === 'speak' && action.to === 'customer') {
+        dispatch({ type: 'AUTO_FLIP', face: 'customer' });
+        dispatch({ type: 'SET_SPEAKING', v: true });
+        speak(action.text, speechLang, () => dispatch({ type: 'SET_SPEAKING', v: false }));
+      } else if (action.kind === 'speak' && action.to === 'driver') {
+        dispatch({ type: 'AUTO_FLIP', face: 'driver' });
+        dispatch({ type: 'SET_LAYER', status: 'delivered', text: action.text, trace: res.trace });
+        dispatch({ type: 'SET_SPEAKING', v: true });
+        speak(action.text, state.driverLang, () => dispatch({ type: 'SET_SPEAKING', v: false }));
+      } else if (action.kind === 'noop') {
+        dispatch({ type: 'SET_LAYER', status: 'idle', text: 'Small talk heard — no action needed.', trace: res.trace });
+      }
+    }
+  }, [state.replayEvents, state.driverPos, state.driverLang]);
+
+  const sendUtterance = useCallback(async (text: string, speaker: Face = 'customer') => {
+    const speechLang = speaker === 'customer' ? state.customerLang : state.driverLang;
+    dispatch({ type: 'SET_LAYER', status: 'heard', text: `Heard: "${text.slice(0, 40)}…"` });
+    dispatch({ type: 'AUTO_FLIP', face: speaker });
+
+    try {
+      const callId = await ensureCallId();
+      dispatch({ type: 'SET_LAYER', status: 'understood', text: 'Understanding intent…' });
+      const res = await api.callUtterance(callId, {
+        speaker,
+        text,
+        lang: speechLang,
+        gps: { lat: 19.0760, lng: 72.8777, acc: 20 },
+        driver_pos: state.driverPos ? { lat: state.driverPos.lat, lng: state.driverPos.lng, acc: 15 } : null,
+      });
+      dispatch({ type: 'SET_LAYER', status: 'placed', text: 'Placing pin…' });
+      applyResult(res, speaker, text, speechLang);
+    } catch {
+      // fallback: show heard bubble, set layer to idle
+      dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-fb`, speaker, text, lang: speechLang } });
+      dispatch({ type: 'SET_LAYER', status: 'idle', text: 'Could not reach server — please try again.' });
+    }
+  }, [state.customerLang, state.driverLang, state.driverPos, ensureCallId, applyResult]);
+
+  // ── Demo runner ────────────────────────────────────────────────────────
+
+  const runDemo = useCallback(async () => {
+    if (state.demoRunning) return;
+    dispatch({ type: 'SET_DEMO', v: true });
+    dispatch({ type: 'SET_LAYER', status: 'heard', text: 'Loading scripted demo…' });
+
+    let script: CallScript | null = null;
+    try {
+      script = await api.callScript();
+    } catch {
+      script = null;
+    }
+
+    // Create call
+    let callId: string | null = null;
+    try {
+      const res = await api.createCall(script?.customer_lang ?? 'hi', script?.driver_lang ?? 'ta');
+      callId = res.call_id;
+      dispatch({ type: 'SET_CALL_ID', id: callId });
+    } catch {
+      callId = null;
+    }
+
+    if (!script) {
+      dispatch({ type: 'SET_DEMO', v: false });
+      dispatch({ type: 'SET_LAYER', status: 'idle', text: 'Demo script unavailable.' });
+      return;
+    }
+
+    dispatch({ type: 'SET_CUSTOMER_LANG', lang: script.customer_lang as Lang });
+    dispatch({ type: 'SET_DRIVER_LANG', lang: script.driver_lang as Lang });
+
+    for (const scene of script.scenes) {
+      await new Promise(r => setTimeout(r, 1500));
+      const speaker = scene.speaker as Face;
+      const speechLang = scene.lang as Lang;
+      dispatch({ type: 'ADD_BUBBLE', b: { id: `demo-${scene.id}`, speaker, text: scene.text, lang: speechLang } });
+      dispatch({ type: 'AUTO_FLIP', face: speaker });
+      dispatch({ type: 'SET_LAYER', status: 'understood', text: `Scene: ${scene.id}` });
+
+      let res: CallUtteranceResponse | null = null;
+      if (callId) {
+        try {
+          res = await api.callUtterance(callId, {
+            speaker,
+            text: scene.text,
+            lang: speechLang,
+            gps: script.gps,
+            driver_pos: script.driver_pos,
+            use_fixture: true,
+          });
+        } catch {
+          res = scene.fallback as CallUtteranceResponse;
+        }
+      } else {
+        res = scene.fallback as CallUtteranceResponse;
+      }
+
+      if (res) applyResult(res, speaker, scene.text, speechLang);
+    }
+
+    dispatch({ type: 'SET_DEMO', v: false });
+    dispatch({ type: 'SET_LAYER', status: 'delivered', text: 'Demo complete.' });
+  }, [state.demoRunning, applyResult]);
+
+  // ── Segmented control keyboard ────────────────────────────────────────
+
+  const handleSegKey = (e: React.KeyboardEvent, f: Face) => {
+    if (e.key === 'ArrowLeft') dispatch({ type: 'FLIP', face: 'customer', manual: true });
+    if (e.key === 'ArrowRight') dispatch({ type: 'FLIP', face: 'driver', manual: true });
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dispatch({ type: 'FLIP', face: f, manual: true }); }
+  };
+
+  return (
+    <div className={`call-page${pitchMode ? ' pitch-mode' : ''}`}>
+      {/* always-visible simulated notice */}
+      <div className="call-simulated-notice" role="note">
+        Simulated call. Not connected to a phone network.
+        {state.demoRunning && <span className="call-badge" style={{ marginLeft: 8 }}>Scripted demo</span>}
+      </div>
+
+      {/* top bar */}
+      {!pitchMode && (
+        <div className="call-top-bar">
+          <div className="call-timer" aria-label={`Call duration ${fmtTimer(state.timerSec)}`}>
+            {fmtTimer(state.timerSec)}
+          </div>
+          <div className="call-segment" role="tablist" aria-label="Phone view">
+            {(['customer', 'driver'] as Face[]).map(f => (
+              <button
+                key={f}
+                className={`call-segment-btn${state.face === f ? ' active' : ''}`}
+                role="tab"
+                aria-selected={state.face === f}
+                onClick={() => dispatch({ type: 'FLIP', face: f, manual: true })}
+                onKeyDown={e => handleSegKey(e, f)}
+              >
+                {f === 'customer' ? 'Customer' : 'Driver'}
+              </button>
+            ))}
+          </div>
+          {!state.autoFollow && (
+            <div className="call-autofollow-off">
+              <span>Auto-follow off</span>
+              <button className="call-text-link" onClick={() => dispatch({ type: 'AUTO_FOLLOW_ON' })}>
+                Turn back on
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {pitchMode && (
+        <div className="call-pitch-actions">
+          <button className="btn-primary" onClick={runDemo}>Start demo</button>
+        </div>
+      )}
+
+      {/* aria-live region for flip announcements */}
+      <div ref={liveRegionRef} aria-live="polite" aria-atomic="true" className="sr-only" />
+
+      {/* flip card */}
+      <FlipCard
+        face={state.face}
+        state={state}
+        dispatch={dispatch}
+        onCustomerUtterance={(text) => sendUtterance(text, 'customer')}
+        onDriverUtterance={(text, speaker) => sendUtterance(text, speaker)}
+      />
+
+      {/* layer strip – always docked */}
+      <LayerStrip
+        status={state.layerStatus}
+        text={state.layerText}
+        trace={state.trace}
+        pin={state.pin}
+        sheetOpen={state.sheetOpen}
+        sheetTab={state.sheetTab}
+        dispatch={dispatch}
+        demoRunning={state.demoRunning}
+      />
+
+      {/* replay bar */}
+      <ReplayBar
+        events={state.replayEvents}
+        idx={state.replayIdx}
+        speed={state.replaySpeed}
+        replaying={state.replaying}
+        dispatch={dispatch}
+      />
+
+      {/* demo button (empty state only) */}
+      {!pitchMode && state.bubbles.length === 0 && !state.demoRunning && (
+        <div className="call-demo-btn-wrap">
+          <button className="btn-primary" onClick={runDemo}>Run demo</button>
+          <span className="text-muted text-xs" style={{ marginTop: 4 }}>3 scripted scenes, hi → ta</span>
+        </div>
+      )}
+    </div>
+  );
+}
