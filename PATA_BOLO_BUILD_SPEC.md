@@ -25,7 +25,7 @@
 
 ## 2. Round 2 problem statement
 
-> PASTE THE OFFICIAL ROUND 2 PROBLEM STATEMENT HERE. If it conflicts with the framing below, keep the engine (voice to pin to guidance) and re-aim the user story and demo at the statement.
+> Round 2 problem statement: **build our Round 1 project.** The prototype must match the Round 1 submission (Activity 1 idea, Activity 2 prompt, Activity 3 impact), so keep to the flow in this spec: voice to pin to DIGIPIN to driver guidance.
 
 ## 3. Product
 
