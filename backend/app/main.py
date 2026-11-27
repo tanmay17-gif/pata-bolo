@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.app.routes import health, resolve, confirm, decode, guide, arrived, memory
 from backend.app.routes import stt, tts, models as models_route
+from backend.app.middleware import SecurityHeadersMiddleware, RateLimitMiddleware, LoggingMiddleware
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -55,6 +56,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(LoggingMiddleware)
 
 # ── API routers ──────────────────────────────────────────────────────────────
 app.include_router(health.router, prefix="/api")
