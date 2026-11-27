@@ -3,19 +3,11 @@ import { useParams, useSearchParams } from 'react-router-dom';
 
 import { LangContext } from '../App';
 import { LANG_NAMES, type Lang } from '../i18n/translations';
-import { speak, cancelTTS } from '../voice/tts';
+import { speak, cancelTTS, isTTSSupported, hasVoice } from '../voice/tts';
 import { STTSession } from '../voice/stt';
 import { detectIntent } from '../voice/intents';
-import { api } from '../api';
+import { api, type GuideStep } from '../api';
 import MapView from '../map';
-
-interface Step {
-  text: string;
-  lat: number;
-  lng: number;
-  landmark: string | null;
-  distance_m: number;
-}
 
 interface DriverGPS {
   lat: number;
@@ -23,39 +15,14 @@ interface DriverGPS {
   acc: number;
 }
 
-function SimDriver({ onMove }: { onMove: (lat: number, lng: number) => void }) {
-  const [lat, setLat] = useState('19.0760');
-  const [lng, setLng] = useState('72.8777');
-  return (
-    <div className="card" style={{ background: '#FFF7ED' }}>
-      <p className="text-sm" style={{ fontWeight: 600 }}>🎮 Simulate Driver Position</p>
-      <div className="flex gap-8 mt-8">
-        <input
-          type="number"
-          step="0.0001"
-          value={lat}
-          onChange={e => setLat(e.target.value)}
-          style={{ flex: 1, padding: '8px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 13 }}
-          placeholder="Lat"
-        />
-        <input
-          type="number"
-          step="0.0001"
-          value={lng}
-          onChange={e => setLng(e.target.value)}
-          style={{ flex: 1, padding: '8px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 13 }}
-          placeholder="Lng"
-        />
-        <button
-          className="btn btn-primary"
-          style={{ padding: '8px 14px', fontSize: 13 }}
-          onClick={() => onMove(parseFloat(lat), parseFloat(lng))}
-        >
-          Go
-        </button>
-      </div>
-    </div>
-  );
+function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
 }
 
 export default function DriverPage() {
@@ -63,21 +30,33 @@ export default function DriverPage() {
   const [searchParams] = useSearchParams();
   const { lang: ctxLang, t } = useContext(LangContext);
 
-  const [driverLang, setDriverLang] = useState<Lang>((searchParams.get('l') as Lang) || ctxLang);
+  const initialLang = (searchParams.get('l') as Lang) || ctxLang;
+  const customerPhrase = searchParams.get('t') || '';
+  const [driverLang, setDriverLang] = useState<Lang>(
+    ['hi', 'en', 'mr', 'ta'].includes(initialLang) ? initialLang : 'hi'
+  );
   const [toParam] = useState(searchParams.get('to') || '');
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [driverGps, setDriverGps] = useState<DriverGPS | null>(null);
-  const [steps, setSteps] = useState<Step[]>([]);
+  const [steps, setSteps] = useState<GuideStep[]>([]);
+  const [routeCoords, setRouteCoords] = useState<Array<[number, number]>>([]);
+  const [totalDist, setTotalDist] = useState<number>(0);
   const [currentStep, setCurrentStep] = useState(0);
+  const [displayText, setDisplayText] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [started, setStarted] = useState(false);
   const [arrived, setArrived] = useState(false);
   const [simMode, setSimMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ttsVoiceOk, setTtsVoiceOk] = useState(() => isTTSSupported() && hasVoice(driverLang));
 
   const watchRef = useRef<number | null>(null);
 
-  // Decode DIGIPIN or use to param
+  useEffect(() => {
+    setTtsVoiceOk(isTTSSupported() && hasVoice(driverLang));
+  }, [driverLang]);
+
+  // Decode DIGIPIN or read `to` param
   useEffect(() => {
     if (digipin) {
       api.decode(digipin).then(r => setPin(r)).catch(() => setError('Invalid DIGIPIN'));
@@ -87,9 +66,9 @@ export default function DriverPage() {
     }
   }, [digipin, toParam]);
 
-  // GPS watcher
+  // Live GPS watcher (disabled while simulating driver)
   useEffect(() => {
-    if (!started || simMode) return;
+    if (simMode || !navigator.geolocation) return;
     watchRef.current = navigator.geolocation.watchPosition(
       pos => setDriverGps({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy }),
       () => {},
@@ -98,81 +77,105 @@ export default function DriverPage() {
     return () => {
       if (watchRef.current != null) navigator.geolocation.clearWatch(watchRef.current);
     };
-  }, [started, simMode]);
+  }, [simMode]);
 
-  // Check arrival
+  // Advance step when within 25 m of maneuver or arrived within 25 m of destination
   useEffect(() => {
-    if (!driverGps || !pin || !started) return;
-    const { haversine } = { haversine: (lat1: number, lng1: number, lat2: number, lng2: number) => {
-      const R = 6371000;
-      const dLat = (lat2 - lat1) * Math.PI / 180;
-      const dLng = (lng2 - lng1) * Math.PI / 180;
-      const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
-      return 2 * R * Math.asin(Math.sqrt(a));
-    }};
-    const dist = haversine(driverGps.lat, driverGps.lng, pin.lat, pin.lng);
-    if (dist < 25) {
+    if (!driverGps || !pin || !started || arrived) return;
+    const distToPin = haversineMeters(driverGps.lat, driverGps.lng, pin.lat, pin.lng);
+    if (distToPin < 25) {
       setArrived(true);
-      speak(t.arrived, driverLang);
+      const arrivedText = steps[steps.length - 1]?.text || t.arrived;
+      setDisplayText(arrivedText);
+      speak(arrivedText, driverLang);
+      return;
     }
 
-    // Advance step if within 25m of maneuver
     if (steps[currentStep]) {
-      const stepDist = haversine(driverGps.lat, driverGps.lng, steps[currentStep].lat, steps[currentStep].lng);
+      const stepDist = haversineMeters(driverGps.lat, driverGps.lng, steps[currentStep].lat, steps[currentStep].lng);
       if (stepDist < 25 && currentStep < steps.length - 1) {
         setCurrentStep(s => s + 1);
       }
     }
-  }, [driverGps, pin, steps, currentStep, started, t, driverLang]);
+  }, [driverGps, pin, steps, currentStep, started, arrived, t, driverLang]);
 
-  // Speak current step
+  // Speak current step on change
   useEffect(() => {
     if (!started || !steps[currentStep]) return;
-    speak(steps[currentStep].text, driverLang);
-  }, [currentStep, started, driverLang]);
+    const text = steps[currentStep].text;
+    setDisplayText(text);
+    speak(text, driverLang);
+  }, [currentStep, started, driverLang, steps]);
+
+  const handleToggleSimulate = () => {
+    const next = !simMode;
+    setSimMode(next);
+    if (next && pin && !driverGps) {
+      // Place simulated driver ~400m south-west of destination
+      setDriverGps({ lat: pin.lat - 0.003, lng: pin.lng - 0.003, acc: 10 });
+    }
+  };
 
   const handleStart = useCallback(async () => {
-    if (!pin || !driverGps) {
-      setError('Need GPS fix and destination');
+    if (!pin) {
+      setError('No destination pin.');
       return;
     }
+    const startPos = driverGps || { lat: pin.lat - 0.003, lng: pin.lng - 0.003, acc: 15 };
+    if (!driverGps) setDriverGps(startPos);
+
     setLoading(true);
     setError(null);
     try {
-      const from = `${driverGps.lat},${driverGps.lng}`;
+      const from = `${startPos.lat},${startPos.lng}`;
       const to = `${pin.lat},${pin.lng}`;
-      const guide = await api.guide(from, to, driverLang);
+      const guide = await api.guide(from, to, driverLang, customerPhrase);
       setSteps(guide.steps);
+      setTotalDist(guide.distance_m);
+      setRouteCoords(guide.route_coords || []);
       setCurrentStep(0);
       setStarted(true);
+      setArrived(false);
     } catch {
-      setError('Could not get route. Using straight-line direction.');
-      // Fallback step
-      if (pin && driverGps) {
-        const dist = Math.round(Math.sqrt((pin.lat - driverGps.lat) ** 2 + (pin.lng - driverGps.lng) ** 2) * 111000);
-        setSteps([{ text: `${dist}m — straight to destination`, lat: pin.lat, lng: pin.lng, landmark: null, distance_m: dist }]);
-        setStarted(true);
-      }
+      const dist = Math.round(haversineMeters(startPos.lat, startPos.lng, pin.lat, pin.lng));
+      setSteps([{ text: `${dist}m — straight to destination`, lat: pin.lat, lng: pin.lng, landmark: null, distance_m: dist }]);
+      setTotalDist(dist);
+      setRouteCoords([[startPos.lat, startPos.lng], [pin.lat, pin.lng]]);
+      setCurrentStep(0);
+      setStarted(true);
     }
     setLoading(false);
   }, [pin, driverGps, driverLang]);
 
   const handleRepeat = useCallback(() => {
-    if (steps[currentStep]) speak(steps[currentStep].text, driverLang);
-  }, [steps, currentStep, driverLang]);
+    const text = displayText || steps[currentStep]?.text;
+    if (text) speak(text, driverLang, undefined, 0.8);
+  }, [displayText, steps, currentStep, driverLang]);
 
   const handleRephrase = useCallback(() => {
-    // Pick next available step
-    const next = currentStep + 1 < steps.length ? currentStep + 1 : currentStep;
-    if (steps[next]) speak(steps[next].text, driverLang);
-  }, [steps, currentStep, driverLang]);
+    const step = steps[currentStep];
+    if (!step) return;
+    const alt = step.alt_text && step.alt_text !== displayText ? step.alt_text : step.text;
+    setDisplayText(alt);
+    speak(alt, driverLang, undefined, 0.78);
+  }, [steps, currentStep, displayText, driverLang]);
 
   const handleArrived = useCallback(async () => {
     setArrived(true);
+    speak(t.arrived, driverLang);
     if (pin && digipin) {
-      await api.arrived({ digipin, lat: pin.lat, lng: pin.lng });
+      const aliases = customerPhrase ? [{ text: customerPhrase, lang: driverLang }] : [];
+      await api.arrived({ digipin, lat: pin.lat, lng: pin.lng, aliases }).catch(() => {});
     }
-  }, [pin, digipin]);
+  }, [pin, digipin, customerPhrase, driverLang, t]);
+
+  const handleSimNextStep = () => {
+    if (!steps.length) return;
+    const nextIdx = Math.min(currentStep + 1, steps.length - 1);
+    const nextStep = steps[nextIdx];
+    setDriverGps({ lat: nextStep.lat, lng: nextStep.lng, acc: 10 });
+    setCurrentStep(nextIdx);
+  };
 
   const handleVoiceCommand = useCallback(() => {
     const stt = new STTSession(driverLang, false);
@@ -181,19 +184,23 @@ export default function DriverPage() {
       onResult: (res) => {
         if (!res.final) return;
         const intent = detectIntent(res.transcript);
-        if (intent === 'repeat') handleRepeat();
-        else if (intent === 'driverRepeat') handleRephrase();
+        if (intent === 'driverRepeat') handleRephrase();
+        else if (intent === 'repeat') handleRepeat();
         else if (intent === 'distance') {
           if (pin && driverGps) {
-            const d = Math.round(Math.sqrt((pin.lat - driverGps.lat) ** 2 + (pin.lng - driverGps.lng) ** 2) * 111000);
+            const d = Math.round(haversineMeters(driverGps.lat, driverGps.lng, pin.lat, pin.lng));
             speak(`${d} meter`, driverLang);
           }
-        } else if (intent === 'pause') cancelTTS();
+        } else if (intent === 'pause') {
+          cancelTTS();
+        }
       },
       onError: () => {},
       onEnd: () => {},
     });
   }, [driverLang, handleRepeat, handleRephrase, pin, driverGps]);
+
+  const remainingDist = pin && driverGps ? Math.round(haversineMeters(driverGps.lat, driverGps.lng, pin.lat, pin.lng)) : totalDist;
 
   return (
     <div className="container page">
@@ -213,29 +220,39 @@ export default function DriverPage() {
         ))}
       </div>
 
-      {/* Simulate driver */}
-      {!started && (
-        <div className="mt-16">
-          <label className="flex items-center gap-8" style={{ cursor: 'pointer', marginBottom: 12 }}>
-            <input type="checkbox" checked={simMode} onChange={e => setSimMode(e.target.checked)} />
-            <span className="text-sm">🎮 Simulate driver (for demo)</span>
-          </label>
-          {simMode && (
-            <SimDriver onMove={(lat, lng) => setDriverGps({ lat, lng, acc: 10 })} />
-          )}
-        </div>
-      )}
+      {/* Simulate driver button */}
+      <div className="mt-16 flex gap-8 items-center" style={{ flexWrap: 'wrap' }}>
+        <button
+          className={`btn ${simMode ? 'btn-primary' : 'btn-secondary'}`}
+          style={{ padding: '10px 16px', fontSize: 13, minHeight: 44 }}
+          onClick={handleToggleSimulate}
+        >
+          🎮 {simMode ? 'Simulate driver: ON (drag 🚗)' : 'Simulate driver'}
+        </button>
+        {simMode && started && !arrived && (
+          <button className="btn btn-secondary" style={{ padding: '10px 14px', fontSize: 13, minHeight: 44 }} onClick={handleSimNextStep}>
+            ⏭ Next maneuver
+          </button>
+        )}
+      </div>
 
       {/* Destination */}
       {pin && (
         <div className="card mt-16">
-          <p className="text-sm text-muted">Destination</p>
-          <p><strong>{pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</strong></p>
-          {digipin && <p className="digipin-code" style={{ fontSize: 20 }}>{digipin}</p>}
+          <div className="flex justify-between items-center">
+            <div>
+              <p className="text-sm text-muted">Destination</p>
+              <p><strong>{pin.lat.toFixed(5)}, {pin.lng.toFixed(5)}</strong></p>
+            </div>
+            {digipin && <p className="digipin-code" style={{ fontSize: 18 }}>{digipin}</p>}
+          </div>
+          {customerPhrase && (
+            <p className="text-sm mt-8" style={{ fontWeight: 600 }}>📌 "{customerPhrase}"</p>
+          )}
         </div>
       )}
 
-      {/* Map */}
+      {/* Map with draggable driver marker & route */}
       {pin && (
         <div className="mt-16">
           <MapView
@@ -243,21 +260,27 @@ export default function DriverPage() {
             constraints={[]}
             candidates={[]}
             driverPos={driverGps || undefined}
+            onDriverDrag={simMode ? (lat, lng) => setDriverGps({ lat, lng, acc: 10 }) : undefined}
+            routeCoords={routeCoords}
           />
         </div>
       )}
 
-      {/* Error */}
-      {error && <div className="card mt-16" style={{ borderColor: 'var(--red)', background: '#FEF2F2' }}><p style={{ color: 'var(--red)' }}>⚠️ {error}</p></div>}
+      {error && (
+        <div className="card mt-16" style={{ borderColor: 'var(--red)', background: '#FEF2F2' }}>
+          <p style={{ color: 'var(--red)' }}>⚠️ {error}</p>
+        </div>
+      )}
 
-      {/* Start / Steps */}
       {!started && pin && (
         <div className="mt-16">
-          {!driverGps && !simMode && <p className="text-sm text-muted">Getting your GPS...</p>}
+          {!driverGps && !simMode && (
+            <p className="text-sm text-muted">Waiting for GPS (or tap "Simulate driver" above)...</p>
+          )}
           <button
             className="btn btn-primary w-full btn-big mt-16"
             onClick={handleStart}
-            disabled={loading || (!driverGps && !simMode)}
+            disabled={loading}
           >
             {loading ? '...' : 'कहाँ हैं? / Where to go?'}
           </button>
@@ -266,16 +289,21 @@ export default function DriverPage() {
 
       {started && !arrived && steps[currentStep] && (
         <div className="mt-16 flex flex-col gap-12">
+          {!ttsVoiceOk && <p className="text-sm" style={{ color: '#854D0E' }}>🔇 {t.noTTS}</p>}
           <div className="card" style={{ background: '#F0FDF4', borderColor: '#86EFAC' }}>
-            <p style={{ fontSize: 20, fontWeight: 700 }}>{steps[currentStep].text}</p>
-            <p className="text-sm text-muted mt-8">Step {currentStep + 1} of {steps.length}</p>
+            <p style={{ fontSize: 22, fontWeight: 700 }}>{displayText || steps[currentStep].text}</p>
+            <p className="text-sm text-muted mt-8">
+              Step {currentStep + 1} of {steps.length} · ~{remainingDist}m left
+            </p>
           </div>
-          <div className="flex gap-12">
-            <button className="btn btn-secondary" style={{ flex: 1 }} onClick={handleRepeat}>🔊 Repeat</button>
-            <button className="btn btn-secondary" style={{ flex: 1 }} onClick={handleRephrase}>🔄 Rephrase</button>
-            <button className="btn btn-secondary" style={{ flex: 1 }} onClick={handleVoiceCommand}>🎤</button>
+          <div className="flex gap-8">
+            <button className="btn btn-secondary" style={{ flex: 1, minHeight: 48 }} onClick={handleRepeat}>🔊 Repeat</button>
+            <button className="btn btn-secondary" style={{ flex: 1, minHeight: 48 }} onClick={handleRephrase}>🔄 Phir se bolo</button>
+            <button className="btn btn-secondary" style={{ minWidth: 52, minHeight: 48 }} onClick={handleVoiceCommand} aria-label="Voice command">🎤</button>
           </div>
-          <button className="btn btn-primary w-full" onClick={handleArrived}>✅ {t.arrived}</button>
+          <button className="btn btn-primary w-full" style={{ minHeight: 52 }} onClick={handleArrived}>
+            ✅ {t.arrived}
+          </button>
         </div>
       )}
 
@@ -283,6 +311,7 @@ export default function DriverPage() {
         <div className="card mt-16 text-center" style={{ background: '#F0FDF4' }}>
           <p style={{ fontSize: 32 }}>🎉</p>
           <h2 style={{ color: 'var(--green)' }}>{t.arrived}</h2>
+          {customerPhrase && <p className="text-sm mt-8">{customerPhrase}</p>}
         </div>
       )}
 

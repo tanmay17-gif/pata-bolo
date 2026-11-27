@@ -100,9 +100,9 @@ export const api = {
   encode: (lat: number, lng: number) =>
     apiFetch<{ digipin: string; lat: number; lng: number }>(`/api/encode?lat=${lat}&lng=${lng}`),
 
-  guide: (from: string, to: string, lang: string) =>
+  guide: (from: string, to: string, lang: string, phrase?: string) =>
     apiFetch<GuideResponse>(
-      `/api/guide?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&lang=${lang}`
+      `/api/guide?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&lang=${lang}${phrase ? `&phrase=${encodeURIComponent(phrase)}` : ''}`
     ),
 
   arrived: (data: { digipin: string; lat: number; lng: number; aliases?: Array<{ text: string; lang: string }> }) =>
