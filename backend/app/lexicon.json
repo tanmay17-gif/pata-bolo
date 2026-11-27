@@ -1,0 +1,40 @@
+{
+  "hi": {
+    "front_or_opposite": ["ke saamne", "ke samne", "के सामने", "सामने", "ke samane"],
+    "opposite": ["ke saamne wala", "bilkul saamne"],
+    "behind": ["ke peeche", "ke pichhe", "के पीछे", "peeche", "pichhe"],
+    "near": ["ke paas", "ke bagal mein", "ke nazdeek", "के पास", "bagal mein", "bagal", "nazdik", "नज़दीक", "बगल"],
+    "above": ["ke upar", "ऊपर", "upar"],
+    "below": ["ke neeche", "नीचे", "neeche"],
+    "inside": ["ke andar", "andar", "अंदर"],
+    "after": ["ke baad", "baad mein", "के बाद"]
+  },
+  "en": {
+    "front_or_opposite": ["in front of"],
+    "opposite": ["opposite", "across from", "facing"],
+    "behind": ["behind", "at the back of"],
+    "near": ["near", "next to", "beside", "close to", "by"],
+    "above": ["above", "over", "on top of", "upstairs from"],
+    "below": ["below", "under", "downstairs from"],
+    "inside": ["inside", "within", "in"],
+    "after": ["after", "past", "beyond"]
+  },
+  "mr": {
+    "front_or_opposite": ["समोर", "समोरून", "च्या समोर"],
+    "behind": ["मागे", "च्या मागे", "मागून"],
+    "near": ["जवळ", "शेजारी", "जवळपास", "च्या जवळ"],
+    "above": ["वर", "च्या वर"],
+    "below": ["खाली", "च्या खाली"],
+    "inside": ["आत", "च्या आत"],
+    "after": ["नंतर", "च्या नंतर"]
+  },
+  "ta": {
+    "front_or_opposite": ["எதிரில்", "edhirila", "எதிரே", "முன்னால்"],
+    "behind": ["பின்னால்", "pinnaadi", "பின்னே"],
+    "near": ["பக்கத்தில்", "pakkathula", "அருகில்", "அருகே", "பக்கம்"],
+    "above": ["மேலே", "மேல்"],
+    "below": ["கீழே", "கீழ்"],
+    "inside": ["உள்ளே", "உள்ளிருந்து"],
+    "after": ["கடந்து", "தாண்டி"]
+  }
+}

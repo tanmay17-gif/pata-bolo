@@ -1,0 +1,41 @@
+"""Resolve endpoint – spoken landmark phrase → pin + DIGIPIN."""
+from __future__ import annotations
+
+from typing import Optional
+
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from backend.app.parser import parse_transcript
+from backend.app.resolver import resolve_location
+from backend.app.config import settings
+
+router = APIRouter()
+
+
+class GPS(BaseModel):
+    lat: float
+    lng: float
+    acc: float = 50.0
+
+
+class ResolveRequest(BaseModel):
+    transcript: str
+    lang: str = "hi"
+    gps: Optional[GPS] = None
+    whisper: bool = False
+    area_hint: Optional[str] = None
+
+
+@router.post("/resolve")
+async def resolve(req: ResolveRequest) -> dict:
+    parsed = parse_transcript(req.transcript, req.lang)
+    result = await resolve_location(
+        parsed=parsed,
+        gps=req.gps.model_dump() if req.gps else None,
+        lang=req.lang,
+        whisper=req.whisper,
+        area_hint=req.area_hint,
+        use_fixture=settings.use_demo_fixture,
+    )
+    return result
