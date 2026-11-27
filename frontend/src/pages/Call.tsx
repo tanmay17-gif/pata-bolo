@@ -6,9 +6,9 @@ import React, {
   useState, useEffect, useRef, useCallback, useContext, useReducer,
 } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Settings, Phone, PhoneOff, ChevronUp, Volume2, MapPin, Copy, Check, ExternalLink } from 'lucide-react';
+import { Settings, Phone, PhoneOff, ChevronUp, Volume2, MapPin, Copy, Check, ExternalLink, AlertTriangle } from 'lucide-react';
 import { LangContext, ConfigContext, SettingsContext } from '../App';
-import { api, type CallUtteranceResponse, type CallScript } from '../api';
+import { api, type CallUtteranceResponse, type CallScript, type GPS } from '../api';
 import { type Lang, TRANSLATIONS } from '../i18n/translations';
 import { speak } from '../voice/tts';
 import { STTSession } from '../voice/stt';import MapView from '../map';
@@ -833,13 +833,54 @@ function FlipCard({
 
 // ── Main page ──────────────────────────────────────────────────────────────
 
-export default function CallPage() {
+export default function CallPage({
+  onOpenSettings,
+  onOpenMemory,
+  onSOS,
+}: {
+  onOpenSettings?: () => void;
+  onOpenMemory?: () => void;
+  onSOS?: () => void;
+} = {}) {
   const [state, dispatch] = useReducer(reducer, initState);
   const [searchParams] = useSearchParams();
   const pitchMode = searchParams.get('pitch') === '1';
   const { lang } = useContext(LangContext);
   const liveRegionRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [liveGps, setLiveGps] = useState<GPS | null>(null);
+  const lastPrefetchRef = useRef<{ lat: number; lng: number } | null>(null);
+
+  // Live GPS + immediate POI prefetch so voice resolution is instant (<10 ms)
+  useEffect(() => {
+    if (!('geolocation' in navigator)) return;
+    const onFix = (pos: GeolocationPosition) => {
+      const fix: GPS = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        acc: pos.coords.accuracy,
+      };
+      setLiveGps(fix);
+      const prev = lastPrefetchRef.current;
+      const movedFar =
+        !prev ||
+        Math.abs(prev.lat - fix.lat) > 0.0015 ||
+        Math.abs(prev.lng - fix.lng) > 0.0015;
+      if (movedFar) {
+        lastPrefetchRef.current = { lat: fix.lat, lng: fix.lng };
+        api.prefetch(fix).catch(() => {});
+      }
+    };
+    navigator.geolocation.getCurrentPosition(onFix, () => {}, {
+      enableHighAccuracy: true,
+      timeout: 8000,
+    });
+    const wid = navigator.geolocation.watchPosition(onFix, () => {}, {
+      enableHighAccuracy: true,
+      maximumAge: 15000,
+    });
+    return () => navigator.geolocation.clearWatch(wid);
+  }, []);
 
   // Timer
   useEffect(() => {
@@ -950,7 +991,7 @@ export default function CallPage() {
         speaker,
         text,
         lang: speechLang,
-        gps: { lat: 19.0760, lng: 72.8777, acc: 20 },
+        gps: liveGps,
         driver_pos: state.driverPos ? { lat: state.driverPos.lat, lng: state.driverPos.lng, acc: 15 } : null,
       });
       dispatch({ type: 'SET_LAYER', status: 'placed', text: 'Placing pin…' });
@@ -960,7 +1001,7 @@ export default function CallPage() {
       dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-fb`, speaker, text, lang: speechLang } });
       dispatch({ type: 'SET_LAYER', status: 'idle', text: 'Could not reach server — please try again.' });
     }
-  }, [state.customerLang, state.driverLang, state.driverPos, ensureCallId, applyResult]);
+  }, [state.customerLang, state.driverLang, state.driverPos, liveGps, ensureCallId, applyResult]);
 
   // ── Demo runner ────────────────────────────────────────────────────────
 
@@ -1071,6 +1112,21 @@ export default function CallPage() {
                 Turn back on
               </button>
             </div>
+          )}
+          {onOpenMemory && (
+            <button className="call-flip-btn" onClick={onOpenMemory} aria-label="Saved landmarks">
+              <MapPin size={16} strokeWidth={1.75} />
+            </button>
+          )}
+          {onSOS && (
+            <button className="call-flip-btn" onClick={onSOS} aria-label="Emergency SOS" style={{ color: 'var(--red)' }}>
+              <AlertTriangle size={16} strokeWidth={1.75} />
+            </button>
+          )}
+          {onOpenSettings && (
+            <button className="call-flip-btn" onClick={onOpenSettings} aria-label="Settings">
+              <Settings size={16} strokeWidth={1.75} />
+            </button>
           )}
         </div>
       )}

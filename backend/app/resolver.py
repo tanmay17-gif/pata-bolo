@@ -191,7 +191,8 @@ async def resolve_location(
     lat = gps["lat"] if gps else None
     lng = gps["lng"] if gps else None
     acc = gps.get("acc", 50.0) if gps else 50.0
-    radius = 3000 if acc and acc > 100 else 1500
+    # Tight 1 km radius for accurate GPS; 1.5 km only when GPS accuracy is coarse (> 100 m)
+    radius = 1500 if acc and acc > 100 else 1000
 
     # Extract area_hint from parsed extras if not explicitly passed
     if not area_hint:
@@ -283,8 +284,12 @@ async def resolve_location(
 
                 if lat is not None and lng is not None:
                     dist = haversine(lat, lng, pos[0], pos[1])
-                    nearness = math.exp(-dist / 500.0)
-                    score = 0.75 * score + 0.25 * nearness
+                    if dist > radius:
+                        continue
+                    nearness = math.exp(-dist / 350.0)
+                    score = 0.70 * score + 0.30 * nearness
+                else:
+                    dist = 0.0
 
                 # Require genuine text similarity (unless boosted strongly)
                 if fuzzy >= 0.45:
@@ -292,6 +297,7 @@ async def resolve_location(
                         "name": cnames[0],
                         "lat": pos[0],
                         "lng": pos[1],
+                        "dist_m": dist,
                         "score": score,
                         "fuzzy": fuzzy,
                         "source": "osm",
@@ -313,7 +319,13 @@ async def resolve_location(
                     "elem": {"tags": {}},
                 })
 
-        scored.sort(key=lambda x: x["score"], reverse=True)
+        # Prefer candidates within 500 m first when GPS is accurate; expand to 1 km (radius) if none match
+        if lat is not None and (not acc or acc <= 100):
+            within_500 = [x for x in scored if x.get("dist_m", 0.0) <= 500.0]
+            if within_500:
+                scored = within_500
+
+        scored.sort(key=lambda x: (x["score"], -x.get("dist_m", 0.0)), reverse=True)
         top = scored[:5]
 
         # Check disambiguation: top 2 within 0.08 score and > 100 m apart

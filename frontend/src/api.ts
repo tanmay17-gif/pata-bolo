@@ -221,5 +221,11 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  prefetch: (gps: GPS) =>
+    apiFetch<{ status: string; count: number; radius_m?: number }>('/api/prefetch', {
+      method: 'POST',
+      body: JSON.stringify(gps),
+    }),
+
   callScript: () => apiFetch<CallScript>('/api/call-script'),
 };

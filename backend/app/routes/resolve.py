@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from backend.app.config import settings
 from backend.app.llm import llm_parse
+from backend.app.overpass import fetch_candidates
 from backend.app.parser import parse_transcript
 from backend.app.resolver import resolve_location
 
@@ -36,6 +37,16 @@ class ResolveRequest(BaseModel):
     @classmethod
     def check_transcript(cls, v: str) -> str:
         return v.strip()
+
+
+@router.post("/prefetch")
+async def prefetch_pois(gps: GPS) -> dict:
+    """Warm the Overpass cell cache as soon as GPS locks so voice resolution is instant."""
+    if not _is_in_india(gps.lat, gps.lng):
+        return {"status": "outside_india", "count": 0}
+    radius = 1500 if gps.acc > 100 else 1000
+    elements, source = await fetch_candidates(gps.lat, gps.lng, radius, use_fixture=settings.use_demo_fixture)
+    return {"status": source, "count": len(elements), "radius_m": radius}
 
 
 @router.post("/resolve")

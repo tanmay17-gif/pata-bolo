@@ -315,12 +315,12 @@ function AppShell({
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Call page has its own self-contained header/nav
-  const isCallPage = location.pathname === '/call';
+  // Single-page Call flip UI is now the home experience ('/' and '/call')
+  const isCallPage = location.pathname === '/' || location.pathname === '' || location.pathname === '/call';
   const hideHeaderOnPaths = ['/emergency', '/privacy'];
   const showHeader = !isCallPage && !hideHeaderOnPaths.some(p => location.pathname.startsWith(p));
-  const hideNavOnPaths = ['/emergency', '/d/', '/privacy', '/call'];
-  const showNav = !hideNavOnPaths.some(p => location.pathname.startsWith(p));
+  const hideNavOnPaths = ['/', '/call', '/emergency', '/d/', '/privacy'];
+  const showNav = !hideNavOnPaths.includes(location.pathname) && !location.pathname.startsWith('/d/');
 
   return (
     <div className="page-shell">
@@ -335,8 +335,9 @@ function AppShell({
 
       <div className={isCallPage ? 'page-content page-content-call' : 'page-content'}>
         <Routes>
-          <Route path="/" element={<CustomerPage />} />
-          <Route path="/call" element={<CallPage />} />
+          <Route path="/" element={<CallPage onOpenSettings={() => setSettingsOpen(true)} onOpenMemory={() => navigate('/memory')} onSOS={() => navigate('/emergency')} />} />
+          <Route path="/call" element={<CallPage onOpenSettings={() => setSettingsOpen(true)} onOpenMemory={() => navigate('/memory')} onSOS={() => navigate('/emergency')} />} />
+          <Route path="/speak" element={<CustomerPage />} />
           <Route path="/driver" element={<DriverPage />} />
           <Route path="/d/:digipin" element={<DriverPage />} />
           <Route path="/memory" element={<MemoryPage />} />
