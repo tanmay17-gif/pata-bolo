@@ -5,6 +5,7 @@ Serves the React SPA from /app/static (or local frontend/dist) and mounts all AP
 from __future__ import annotations
 
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -13,14 +14,39 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.routes import health, resolve, confirm, decode, guide, arrived, memory
+from backend.app.routes import stt, tts, models as models_route
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """Startup: initialise model registry and start background tasks."""
+    try:
+        from backend.app.model_registry import startup as model_startup
+        await model_startup()
+    except Exception as exc:
+        logger.warning("Model registry startup failed (non-fatal): %s", exc)
+
+    # Pre-warm TTS cache for common phrases in background
+    try:
+        import asyncio
+        from backend.app.tts_engine import prewarm_common_phrases, TTS_PROVIDER
+        if TTS_PROVIDER != "browser":
+            asyncio.create_task(prewarm_common_phrases("hi"), name="tts-prewarm")
+    except Exception as exc:
+        logger.warning("TTS prewarm skipped: %s", exc)
+
+    yield
+    # Shutdown (nothing to clean up for now)
+
+
 app = FastAPI(
     title="Pata Bolo API",
     description="India's voice address — spoken landmarks to a map pin and driver guidance.",
-    version="0.1.0",
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -38,6 +64,9 @@ app.include_router(decode.router, prefix="/api")
 app.include_router(guide.router, prefix="/api")
 app.include_router(arrived.router, prefix="/api")
 app.include_router(memory.router, prefix="/api")
+app.include_router(stt.router, prefix="/api")
+app.include_router(tts.router, prefix="/api")
+app.include_router(models_route.router, prefix="/api")
 
 # ── Static frontend (built React app) ───────────────────────────────────────
 _DOCKER_STATIC = Path("/app/static")

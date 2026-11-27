@@ -27,11 +27,48 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # LLM (optional)
     gemini_api_key: str = ""
     openrouter_api_key: str = ""
+
+    # Map services
     nominatim_email: str = "patabolo@example.com"
+    overpass_urls: str = "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter"
+    nominatim_url: str = "https://nominatim.openstreetmap.org"
+    osrm_url: str = "https://router.project-osrm.org"
+    tile_url: str = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+    contact_email: str = "patabolo@example.com"
+
+    # Feature flags
     demo_fixture: str = ""  # set to "1" to force fixture mode
+    stt_provider: str = "auto"   # auto | server | browser
+    tts_provider: str = "auto"   # auto | sherpa-mms | http | browser
+    llm_provider: str = "auto"   # auto | gemini | openrouter
+    preload_models: str = "1"    # "1" to bake models at build time
+
+    # Model dirs (resolved at runtime)
+    runtime_models_dir: str = "/app/data/models"
+    baked_models_dir: str = "/opt/models"
+    tts_cache_dir: str = "/app/data/tts_cache"
+
+    # Security
+    admin_token: str = ""
+    trust_cf_headers: str = ""
+    tunnel_token: str = ""
+
+    # Database
     db_path: str = _default_db_path()
+
+    # Driver link signing
+    driver_link_secret: str = ""
+    driver_link_ttl_hours: int = 6
+
+    # TTS HTTP adapter
+    tts_http_url: str = ""
+    tts_http_key: str = ""
+
+    # Mirror for model downloads
+    model_mirror_url: str = ""
 
     @property
     def use_demo_fixture(self) -> bool:
@@ -40,6 +77,22 @@ class Settings(BaseSettings):
     @property
     def has_llm(self) -> bool:
         return bool(self.gemini_api_key or self.openrouter_api_key)
+
+    @property
+    def effective_stt_provider(self) -> str:
+        return self.stt_provider
+
+    @property
+    def effective_tts_provider(self) -> str:
+        return self.tts_provider
+
+    @property
+    def is_lite_mode(self) -> bool:
+        return (
+            self.stt_provider == "browser"
+            and self.tts_provider == "browser"
+            and self.preload_models in ("0", "false", "no")
+        )
 
 
 @lru_cache(maxsize=1)

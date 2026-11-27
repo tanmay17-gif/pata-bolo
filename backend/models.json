@@ -1,0 +1,153 @@
+{
+  "hi": {
+    "stt": {
+      "hf_repo": "Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8",
+      "filenames": ["hi/model.int8.onnx", "hi/tokens.txt"],
+      "revision": "main",
+      "sha256": {},
+      "licence": "MIT",
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8",
+          "filenames": ["hi/model.int8.onnx", "hi/tokens.txt"]
+        },
+        {
+          "type": "huggingface",
+          "repo": "parismitaglobalsolutions/indicconformer-sherpa-onnx",
+          "filenames": ["hi/model.int8.onnx", "hi/tokens.txt"]
+        },
+        {
+          "type": "huggingface",
+          "repo": "ngiftsun/indicconformer-hi-int8-sherpa",
+          "filenames": ["model.int8.onnx", "tokens.txt"],
+          "remap": {"model.int8.onnx": "hi/model.int8.onnx", "tokens.txt": "hi/tokens.txt"}
+        }
+      ]
+    },
+    "tts": {
+      "hf_repo": "Mr66/itantra-packs",
+      "filenames": ["hi-tts.itpack"],
+      "revision": "main",
+      "sha256": {},
+      "licence": "CC-BY-NC-4.0",
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "Mr66/itantra-packs",
+          "filenames": ["hi-tts.itpack"],
+          "is_dataset": true
+        }
+      ]
+    }
+  },
+  "mr": {
+    "stt": {
+      "hf_repo": "Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8",
+      "filenames": ["mr/model.int8.onnx", "mr/tokens.txt"],
+      "revision": "main",
+      "sha256": {},
+      "licence": "MIT",
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8",
+          "filenames": ["mr/model.int8.onnx", "mr/tokens.txt"]
+        },
+        {
+          "type": "huggingface",
+          "repo": "parismitaglobalsolutions/indicconformer-sherpa-onnx",
+          "filenames": ["mr/model.int8.onnx", "mr/tokens.txt"]
+        }
+      ]
+    },
+    "tts": {
+      "hf_repo": "Mr66/itantra-packs",
+      "filenames": ["mr-tts.itpack"],
+      "revision": "main",
+      "sha256": {},
+      "licence": "CC-BY-NC-4.0",
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "Mr66/itantra-packs",
+          "filenames": ["mr-tts.itpack"],
+          "is_dataset": true
+        }
+      ]
+    }
+  },
+  "ta": {
+    "stt": {
+      "hf_repo": "Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8",
+      "filenames": ["ta/model.int8.onnx", "ta/tokens.txt"],
+      "revision": "main",
+      "sha256": {},
+      "licence": "MIT",
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8",
+          "filenames": ["ta/model.int8.onnx", "ta/tokens.txt"]
+        },
+        {
+          "type": "huggingface",
+          "repo": "csndhanasekar/sherpa-onnx-indicconformer-ta-int8",
+          "filenames": ["model.int8.onnx", "tokens.txt"],
+          "remap": {"model.int8.onnx": "ta/model.int8.onnx", "tokens.txt": "ta/tokens.txt"}
+        }
+      ]
+    },
+    "tts": {
+      "hf_repo": "Mr66/itantra-packs",
+      "filenames": ["ta-tts.itpack"],
+      "revision": "main",
+      "sha256": {},
+      "licence": "CC-BY-NC-4.0",
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "Mr66/itantra-packs",
+          "filenames": ["ta-tts.itpack"],
+          "is_dataset": true
+        }
+      ]
+    }
+  },
+  "en": {
+    "stt": {
+      "hf_repo": "Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8",
+      "filenames": ["en/model.int8.onnx", "en/tokens.txt"],
+      "revision": "main",
+      "sha256": {},
+      "licence": "MIT",
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "Docglasses-AI/indic-conformer-600m-sherpa-onnx-int8",
+          "filenames": ["en/model.int8.onnx", "en/tokens.txt"]
+        },
+        {
+          "type": "huggingface",
+          "repo": "parismitaglobalsolutions/indicconformer-sherpa-onnx",
+          "filenames": ["en/model.int8.onnx", "en/tokens.txt"]
+        }
+      ]
+    },
+    "tts": {
+      "hf_repo": "rhasspy/piper-voices",
+      "filenames": ["en/en_US/lessac/medium/en_US-lessac-medium.onnx", "en/en_US/lessac/medium/en_US-lessac-medium.onnx.json"],
+      "revision": "main",
+      "sha256": {},
+      "licence": "MIT",
+      "sources": [
+        {
+          "type": "huggingface",
+          "repo": "rhasspy/piper-voices",
+          "filenames": ["en/en_US/lessac/medium/en_US-lessac-medium.onnx", "en/en_US/lessac/medium/en_US-lessac-medium.onnx.json"],
+          "is_dataset": true
+        }
+      ]
+    }
+  }
+}
