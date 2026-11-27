@@ -1,0 +1,122 @@
+{
+  "customer_lang": "hi",
+  "driver_lang": "ta",
+  "gps": { "lat": 19.0760, "lng": 72.8777, "acc": 20.0 },
+  "driver_pos": { "lat": 19.0732, "lng": 72.8750, "acc": 15.0 },
+  "scenes": [
+    {
+      "id": "scene_1_locate",
+      "speaker": "customer",
+      "lang": "hi",
+      "text": "Hari Sweets ke saamne hoon, neele mandir ke peeche",
+      "fallback": {
+        "intent": "LOCATE_CUSTOMER",
+        "status": "ok",
+        "pin": { "lat": 19.0762, "lng": 72.8776, "radius_m": 22 },
+        "digipin": "4FK-595-8828",
+        "confidence": 0.84,
+        "candidates": [
+          { "name": "Hari Sweets", "lat": 19.0764, "lng": 72.8775, "score": 0.92, "source": "osm" },
+          { "name": "Neela Mandir", "lat": 19.0767, "lng": 72.8781, "score": 0.81, "source": "category_colour" }
+        ],
+        "constraints": [
+          { "lat": 19.0764, "lng": 72.8775, "kind": "front", "landmark": "Hari Sweets" },
+          { "lat": 19.0767, "lng": 72.8781, "kind": "behind", "landmark": "Neela Mandir" }
+        ],
+        "actions": [
+          {
+            "to": "customer",
+            "kind": "show",
+            "text": "पिन पक्का हो गया। ड्राइवर को भेज दिया है।",
+            "lang": "hi",
+            "payload": { "digipin": "4FK-595-8828" }
+          },
+          {
+            "to": "driver",
+            "kind": "speak",
+            "text": "Neela Mandir கடந்து வலது திரும்புங்கள்",
+            "lang": "ta",
+            "payload": {
+              "guide": {
+                "distance_m": 420,
+                "steps": [
+                  {
+                    "text": "Neela Mandir கடந்து வலது திரும்புங்கள்",
+                    "alt_text": "Hari Sweets கடந்து வலது திரும்புங்கள்",
+                    "lat": 19.0762,
+                    "lng": 72.8776,
+                    "landmark": "Neela Mandir",
+                    "alt_landmark": "Hari Sweets",
+                    "distance_m": 420
+                  }
+                ],
+                "route_coords": [[19.0732, 72.8750], [19.0762, 72.8776]]
+              }
+            }
+          }
+        ],
+        "trace": [
+          { "step": "intent", "ms": 0.8, "detail": "LOCATE_CUSTOMER (rules)" },
+          { "step": "landmarks", "ms": 1.4, "detail": "hari sweets, mandir" },
+          { "step": "candidates", "ms": 4.2, "detail": "2 match(es) (fixture)" },
+          { "step": "geometry", "ms": 2.1, "detail": "radius 22 m" },
+          { "step": "translation", "ms": 1.9, "detail": "hi -> ta" },
+          { "step": "delivery", "ms": 1.0, "detail": "to driver" }
+        ]
+      }
+    },
+    {
+      "id": "scene_2_driver_asks",
+      "speaker": "driver",
+      "lang": "ta",
+      "text": "எங்க இருக்கீங்க?",
+      "fallback": {
+        "intent": "ASK_LOCATION",
+        "status": "ok",
+        "pin": { "lat": 19.0762, "lng": 72.8776, "radius_m": 22 },
+        "digipin": "4FK-595-8828",
+        "confidence": 0.84,
+        "actions": [
+          {
+            "to": "driver",
+            "kind": "speak",
+            "text": "வாடிக்கையாளர் Hari Sweets, Neela Mandir அருகில் உள்ளார். Neela Mandir கடந்து வலது திரும்புங்கள்",
+            "lang": "ta",
+            "payload": {}
+          }
+        ],
+        "trace": [
+          { "step": "intent", "ms": 0.5, "detail": "ASK_LOCATION (rules)" },
+          { "step": "translation", "ms": 0.9, "detail": "state -> ta" },
+          { "step": "delivery", "ms": 1.0, "detail": "to driver" }
+        ]
+      }
+    },
+    {
+      "id": "scene_3_arrived",
+      "speaker": "driver",
+      "lang": "ta",
+      "text": "வந்துட்டேன்",
+      "fallback": {
+        "intent": "ARRIVED",
+        "status": "ok",
+        "pin": { "lat": 19.0762, "lng": 72.8776, "radius_m": 22 },
+        "digipin": "4FK-595-8828",
+        "confidence": 0.84,
+        "actions": [
+          {
+            "to": "customer",
+            "kind": "ask",
+            "text": "ड्राइवर पहुँच गए हैं। क्या आप सही जगह पर हैं?",
+            "lang": "hi",
+            "payload": { "arrived": true, "digipin": "4FK-595-8828" }
+          }
+        ],
+        "trace": [
+          { "step": "intent", "ms": 0.4, "detail": "ARRIVED (rules)" },
+          { "step": "delivery", "ms": 1.0, "detail": "arrived prompt to customer" }
+        ]
+      }
+    }
+  ]
+}

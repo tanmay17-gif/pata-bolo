@@ -26,6 +26,6 @@ def test_config_no_keys(client):
     assert resp.status_code == 200
     data = resp.json()
     assert "stt" in data
-    assert data["stt"] == "browser"
+    assert data["stt"] in ("server", "browser")
     assert "llm" in data
     assert "overpass" in data

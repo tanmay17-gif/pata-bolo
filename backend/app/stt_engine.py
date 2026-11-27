@@ -89,6 +89,9 @@ def _load_recognizer(lang: str) -> Optional[object]:
     if not model_path.exists() or not tokens_path.exists():
         logger.warning("STT model files missing in %s", model_dir)
         return None
+    if model_path.stat().st_size < 1024:
+        logger.warning("STT model file %s appears corrupted/truncated (%d bytes)", model_path, model_path.stat().st_size)
+        return None
 
     try:
         recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(

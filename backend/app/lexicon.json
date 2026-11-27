@@ -51,5 +51,93 @@
     "below": ["கீழே", "கீழ்"],
     "inside": ["உள்ளே", "உள்ளிருந்து"],
     "after": ["கடந்து", "தாண்டி"]
+  },
+  "intents": {
+    "hi": {
+      "ASK_LOCATION": [
+        "kahan ho", "kidhar ho", "kaha ho", "kahan par ho", "aap kahan ho",
+        "कहाँ हो", "किधर हो", "कहां हो", "लोकेशन बताओ", "कहाँ आना है"
+      ],
+      "ASK_DISTANCE": [
+        "kitna door", "kitni door", "kitna dur", "kitni dur", "kitna time lagega",
+        "कितना दूर", "कितनी दूर", "कितना टाइम", "कितनी देर"
+      ],
+      "REPEAT": [
+        "phir se bolo", "dobara bolo", "ek baar aur", "samajh nahi aaya", "dusra landmark",
+        "फिर से बोलो", "दोबारा बोलो", "दूसरा लैंडमार्क"
+      ],
+      "CONFIRM": [
+        "haan", "haan ji", "ji haan", "sahi hai", "theek hai", "thik hai", "bilkul",
+        "हाँ", "हां", "सही है", "ठीक है", "बिल्कुल"
+      ],
+      "DENY": [
+        "nahi", "nahin", "galat hai", "galat", "ye nahi",
+        "नहीं", "गलत है", "गलत", "यह नहीं"
+      ],
+      "ARRIVED": [
+        "pahunch gaya", "pahunch gaye", "aa gaya", "main aa gaya", "gate par hoon",
+        "पहुँच गया", "आ गया", "पहुंच गया", "गेट पर हूँ"
+      ]
+    },
+    "en": {
+      "ASK_LOCATION": [
+        "where are you", "where r u", "your location", "which side", "send location"
+      ],
+      "ASK_DISTANCE": [
+        "how far", "how much distance", "how long", "eta", "distance"
+      ],
+      "REPEAT": [
+        "repeat", "say again", "another landmark", "pardon", "one more time"
+      ],
+      "CONFIRM": [
+        "yes", "yeah", "yep", "correct", "right", "confirmed", "ok", "okay"
+      ],
+      "DENY": [
+        "no", "nope", "wrong", "not right", "incorrect"
+      ],
+      "ARRIVED": [
+        "arrived", "i am here", "i'm here", "reached", "at the door", "outside"
+      ]
+    },
+    "mr": {
+      "ASK_LOCATION": [
+        "कुठे आहात", "कुठे आहेस", "कोठे आहात", "kuthe aahat", "kuthe aahes"
+      ],
+      "ASK_DISTANCE": [
+        "किती लांब", "किती दूर", "किती वेळ", "kiti laamb", "kiti door"
+      ],
+      "REPEAT": [
+        "पुन्हा सांगा", "परत बोला", "दुसरी खूण", "punha sanga"
+      ],
+      "CONFIRM": [
+        "हो", "होय", "बरोबर", "बरोबर आहे", "ठीक आहे", "ho", "hoy", "barobar"
+      ],
+      "DENY": [
+        "नाही", "चूक", "चुकीचे", "nahi", "chuk"
+      ],
+      "ARRIVED": [
+        "पोहोचलो", "आलो आहे", "पोहोचलो आहे", "pohochlo", "aalo"
+      ]
+    },
+    "ta": {
+      "ASK_LOCATION": [
+        "எங்க இருக்கீங்க", "எங்கே இருக்கிறீர்கள்", "எங்க இருக்க", "enga irukkeenga", "enga iruka"
+      ],
+      "ASK_DISTANCE": [
+        "எவ்வளவு தூரம்", "எவ்வளவு நேரம்", "எத்தனை மீட்டர்", "evvalavu dooram"
+      ],
+      "REPEAT": [
+        "மீண்டும் சொல்லுங்கள்", "திரும்ப சொல்லுங்க", "வேறு அடையாளம்", "thirumba sollunga"
+      ],
+      "CONFIRM": [
+        "ஆமா", "ஆம்", "சரி", "சரியானது", "aama", "sari"
+      ],
+      "DENY": [
+        "இல்லை", "தவறு", "தப்பு", "illai", "thavaru"
+      ],
+      "ARRIVED": [
+        "வந்துட்டேன்", "வந்துவிட்டேன்", "இங்க இருக்கேன்", "vanthutten", "vanthuvitten"
+      ]
+    }
   }
 }

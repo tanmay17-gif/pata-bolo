@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.app.middleware import LoggingMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware
-from backend.app.routes import arrived, confirm, decode, guide, health, memory, resolve
+from backend.app.routes import arrived, call, confirm, decode, guide, health, memory, resolve
 from backend.app.routes import admin, models as models_route, stt, tts
 
 logging.basicConfig(level=logging.INFO)
@@ -113,6 +113,7 @@ app.include_router(stt.router, prefix="/api")
 app.include_router(tts.router, prefix="/api")
 app.include_router(models_route.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
+app.include_router(call.router, prefix="/api")
 
 # ── Static frontend (built React app) ───────────────────────────────────────
 _DOCKER_STATIC = Path("/app/static")

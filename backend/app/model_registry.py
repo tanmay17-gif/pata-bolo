@@ -244,7 +244,11 @@ async def startup() -> None:
     if not os.environ.get("PYTEST_CURRENT_TEST") and os.environ.get("DISABLE_MODEL_DOWNLOAD") != "1":
         asyncio.create_task(_background_downloader(), name="model-downloader")
 
-    # Warm up Hindi STT
+    # Warm up Hindi STT (skip during pytest so tests stay fast and isolated)
     stt_provider = os.environ.get("STT_PROVIDER", "auto")
-    if stt_provider in ("auto", "server") and is_stt_ready("hi"):
+    if (
+        not os.environ.get("PYTEST_CURRENT_TEST")
+        and stt_provider in ("auto", "server")
+        and is_stt_ready("hi")
+    ):
         asyncio.create_task(warmup_hindi_stt(), name="stt-warmup")

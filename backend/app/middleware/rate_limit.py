@@ -28,6 +28,7 @@ _LIMITS: list[Tuple[str, int, int]] = [
     ("/api/stt",     20, 60),
     ("/api/tts",     60, 60),
     ("/api/resolve", 30, 60),
+    ("/api/call",    60, 60),
     ("/api/guide",   30, 60),
     ("/api/confirm", 20, 60),
     ("/api/arrived", 20, 60),

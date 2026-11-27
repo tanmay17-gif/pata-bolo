@@ -1,0 +1,81 @@
+"""Call Layer endpoints – simulated call state and utterance mediation."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Literal, Optional
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from backend.app.call_state import create_call, get_call
+from backend.app.layer import process_utterance
+
+router = APIRouter()
+
+_SCRIPT_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "call_script.json"
+
+
+class CreateCallRequest(BaseModel):
+    customer_lang: Literal["hi", "en", "mr", "ta"] = "hi"
+    driver_lang: Literal["hi", "en", "mr", "ta"] = "ta"
+
+
+class LatLngPoint(BaseModel):
+    lat: float = Field(..., ge=-90.0, le=90.0)
+    lng: float = Field(..., ge=-180.0, le=180.0)
+    acc: float = Field(25.0, ge=0.0, le=50000.0)
+
+
+class UtteranceRequest(BaseModel):
+    speaker: Literal["customer", "driver"]
+    text: str = Field(..., min_length=1, max_length=500)
+    lang: Literal["hi", "en", "mr", "ta"] = "hi"
+    gps: Optional[LatLngPoint] = None
+    driver_pos: Optional[LatLngPoint] = None
+    use_fixture: Optional[bool] = None
+
+
+@router.post("/call")
+async def start_call(req: CreateCallRequest) -> dict:
+    state = create_call(customer_lang=req.customer_lang, driver_lang=req.driver_lang)
+    return {
+        "call_id": state.call_id,
+        "customer_lang": state.customer_lang,
+        "driver_lang": state.driver_lang,
+    }
+
+
+@router.get("/call/{call_id}")
+async def read_call(call_id: str) -> dict:
+    state = get_call(call_id)
+    if not state:
+        raise HTTPException(status_code=404, detail="Call not found or expired")
+    return state.to_dict()
+
+
+@router.post("/call/{call_id}/utterance")
+async def call_utterance(call_id: str, req: UtteranceRequest) -> dict:
+    state = get_call(call_id)
+    if not state:
+        raise HTTPException(status_code=404, detail="Call not found or expired")
+
+    if req.gps and not (2.5 <= req.gps.lat <= 38.5 and 63.5 <= req.gps.lng <= 99.5):
+        raise HTTPException(status_code=400, detail="Location outside India bounds")
+
+    return await process_utterance(
+        state=state,
+        speaker=req.speaker,
+        text=req.text,
+        lang=req.lang,
+        gps=req.gps.model_dump() if req.gps else None,
+        driver_pos=req.driver_pos.model_dump() if req.driver_pos else None,
+        use_fixture=req.use_fixture,
+    )
+
+
+@router.get("/call-script")
+async def get_call_script() -> dict:
+    if _SCRIPT_PATH.exists():
+        return json.loads(_SCRIPT_PATH.read_text(encoding="utf-8"))
+    return {"scenes": []}
