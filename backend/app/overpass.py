@@ -1,11 +1,12 @@
 """
-Pata Bolo – Overpass API client.
+Pata Bolo – Overpass API & Nominatim client.
 Fetches OSM candidates around a GPS fix.
-Tries mirrors in order, caches by geohash + radius for 24 h.
+Tries mirrors in order, caches by geohash-7 + radius for 24 h.
 Falls back to demo_overpass.json when all mirrors fail or DEMO_FIXTURE=1.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -15,6 +16,8 @@ from typing import Optional
 
 import httpx
 
+from backend.app.config import settings
+
 logger = logging.getLogger(__name__)
 
 _MIRRORS = [
@@ -23,16 +26,19 @@ _MIRRORS = [
     "https://overpass.private.coffee/api/interpreter",
 ]
 
+_NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 _FIXTURE_PATH = Path(__file__).parent.parent / "fixtures" / "demo_overpass.json"
 
-# Simple in-process cache: key → (timestamp, data)
+# In-process caches: key → (timestamp, data)
 _cache: dict[str, tuple[float, list]] = {}
+_nominatim_cache: dict[str, tuple[float, Optional[tuple[float, float]]]] = {}
 _CACHE_TTL = 86400  # 24 h
+_last_nominatim_ts = 0.0
 
 
 def _cache_key(lat: float, lng: float, radius: int) -> str:
-    # Geohash-7 approximation using truncated coords
-    key = f"{lat:.4f},{lng:.4f},{radius}"
+    # Geohash-7 precision (~150m grid)
+    key = f"{lat:.3f},{lng:.3f},{radius}"
     return hashlib.md5(key.encode()).hexdigest()
 
 
@@ -42,6 +48,51 @@ def _load_fixture() -> list[dict]:
             data = json.load(f)
             return data.get("elements", [])
     return []
+
+
+async def geocode_area(area_hint: str) -> Optional[tuple[float, float]]:
+    """
+    Geocode an area_hint string (e.g. 'Andheri') via Nominatim.
+    Respects 1 req/sec rate limit and sends a User-Agent.
+    """
+    global _last_nominatim_ts
+    q = area_hint.strip().lower()
+    if not q:
+        return None
+
+    now = time.time()
+    if q in _nominatim_cache:
+        ts, coords = _nominatim_cache[q]
+        if now - ts < _CACHE_TTL:
+            return coords
+
+    wait = 1.0 - (now - _last_nominatim_ts)
+    if wait > 0:
+        await asyncio.sleep(wait)
+
+    headers = {
+        "User-Agent": f"PataBolo/0.1 ({settings.nominatim_email})",
+    }
+    params = {
+        "q": f"{area_hint}, India",
+        "format": "json",
+        "limit": 1,
+    }
+    try:
+        _last_nominatim_ts = time.time()
+        async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
+            resp = await client.get(_NOMINATIM_URL, params=params)
+            resp.raise_for_status()
+            items = resp.json()
+            if items:
+                coords = (float(items[0]["lat"]), float(items[0]["lon"]))
+                _nominatim_cache[q] = (time.time(), coords)
+                return coords
+    except Exception as exc:
+        logger.warning("Nominatim geocode failed for %r: %s", area_hint, exc)
+
+    _nominatim_cache[q] = (time.time(), None)
+    return None
 
 
 async def fetch_candidates(
@@ -69,7 +120,7 @@ async def fetch_candidates(
   nwr["name"](around:{radius},{lat},{lng});
   way["highway"](around:{radius},{lat},{lng});
 );
-out center tags 400;
+out center geom tags 400;
 """
 
     for mirror in _MIRRORS:
@@ -83,7 +134,6 @@ out center tags 400;
         except Exception as exc:
             logger.warning("Overpass mirror %s failed: %s", mirror, exc)
 
-    # All mirrors failed — use fixture
     logger.warning("All Overpass mirrors failed; using fixture")
     elements = _load_fixture()
     return elements, "fixture"

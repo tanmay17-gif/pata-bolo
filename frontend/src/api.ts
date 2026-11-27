@@ -26,6 +26,7 @@ export interface Constraint {
   lat: number;
   lng: number;
   kind: string;
+  landmark?: string;
 }
 
 export interface ResolveResponse {
@@ -47,6 +48,22 @@ export interface ConfigResponse {
   llm_provider?: string;
   overpass: string;
   demo: boolean;
+}
+
+export interface GuideStep {
+  text: string;
+  alt_text?: string | null;
+  lat: number;
+  lng: number;
+  landmark: string | null;
+  alt_landmark?: string | null;
+  distance_m: number;
+}
+
+export interface GuideResponse {
+  steps: GuideStep[];
+  distance_m: number;
+  route_coords?: Array<[number, number]>;
 }
 
 const BASE = import.meta.env.DEV ? 'http://localhost:8000' : '';
@@ -80,9 +97,12 @@ export const api = {
   decode: (digipin: string) =>
     apiFetch<{ lat: number; lng: number }>(`/api/decode?digipin=${encodeURIComponent(digipin)}`),
 
+  encode: (lat: number, lng: number) =>
+    apiFetch<{ digipin: string; lat: number; lng: number }>(`/api/encode?lat=${lat}&lng=${lng}`),
+
   guide: (from: string, to: string, lang: string) =>
-    apiFetch<{ steps: Array<{ text: string; lat: number; lng: number; landmark: string | null; distance_m: number }>; distance_m: number }>(
-      `/api/guide?from_=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&lang=${lang}`
+    apiFetch<GuideResponse>(
+      `/api/guide?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&lang=${lang}`
     ),
 
   arrived: (data: { digipin: string; lat: number; lng: number; aliases?: Array<{ text: string; lang: string }> }) =>

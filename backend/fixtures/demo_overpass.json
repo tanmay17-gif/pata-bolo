@@ -1,0 +1,157 @@
+{
+  "elements": [
+    {
+      "type": "node",
+      "id": 1001,
+      "lat": 19.0760,
+      "lon": 72.8777,
+      "tags": {
+        "name": "Hari Sweets",
+        "amenity": "restaurant",
+        "cuisine": "sweets",
+        "name:hi": "हरि मिठाई"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1002,
+      "lat": 19.0765,
+      "lon": 72.8780,
+      "tags": {
+        "name": "Neela Mandir",
+        "amenity": "place_of_worship",
+        "religion": "hindu",
+        "name:hi": "नीला मंदिर"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1003,
+      "lat": 19.0755,
+      "lon": 72.8770,
+      "tags": {
+        "name": "Axis Bank ATM",
+        "amenity": "atm",
+        "operator": "Axis Bank"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1004,
+      "lat": 19.0758,
+      "lon": 72.8775,
+      "tags": {
+        "name": "HP Petrol Pump",
+        "amenity": "fuel",
+        "brand": "HP"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1005,
+      "lat": 19.0763,
+      "lon": 72.8783,
+      "tags": {
+        "name": "Sai Hospital",
+        "amenity": "hospital"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1006,
+      "lat": 19.0770,
+      "lon": 72.8790,
+      "tags": {
+        "name": "Railway Station",
+        "railway": "station",
+        "public_transport": "stop_position"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1007,
+      "lat": 19.0768,
+      "lon": 72.8788,
+      "tags": {
+        "name": "Domino's Pizza",
+        "amenity": "restaurant",
+        "cuisine": "pizza"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1008,
+      "lat": 19.0762,
+      "lon": 72.8782,
+      "tags": {
+        "name": "शाळा",
+        "amenity": "school",
+        "name:mr": "शाळा",
+        "name:en": "Municipal School"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1009,
+      "lat": 19.0764,
+      "lon": 72.8784,
+      "tags": {
+        "name": "மந்திரம் கோவில்",
+        "amenity": "place_of_worship",
+        "religion": "hindu"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1010,
+      "lat": 19.0756,
+      "lon": 72.8772,
+      "tags": {
+        "name": "பஸ் ஸ்டாண்ட்",
+        "highway": "bus_stop",
+        "public_transport": "stop_position"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1011,
+      "lat": 19.0751,
+      "lon": 72.8771,
+      "tags": {
+        "name": "Sharma Chai",
+        "amenity": "cafe",
+        "addr:street": "Main Road"
+      }
+    },
+    {
+      "type": "node",
+      "id": 1012,
+      "lat": 19.0771,
+      "lon": 72.8781,
+      "tags": {
+        "name": "Sharma Chai",
+        "amenity": "cafe",
+        "addr:street": "Station Road"
+      }
+    },
+    {
+      "type": "way",
+      "id": 2001,
+      "tags": {"highway": "primary", "name": "Main Road"},
+      "geometry": [
+        {"lat": 19.0750, "lon": 72.8770},
+        {"lat": 19.0760, "lon": 72.8780},
+        {"lat": 19.0775, "lon": 72.8795}
+      ]
+    },
+    {
+      "type": "way",
+      "id": 2002,
+      "tags": {"highway": "residential", "name": "Station Road"},
+      "geometry": [
+        {"lat": 19.0760, "lon": 72.8770},
+        {"lat": 19.0770, "lon": 72.8780}
+      ]
+    }
+  ]
+}

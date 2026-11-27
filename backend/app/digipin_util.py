@@ -14,8 +14,9 @@ def encode_digipin(lat: float, lng: float) -> str:
 
 
 def decode_digipin(code: str) -> tuple[float, float]:
-    """Decode a DIGIPIN to (lat, lng) center."""
-    lat, lng = _dp.decode(code)
+    """Decode a DIGIPIN (raw or 3-3-4 formatted) to (lat, lng) center."""
+    clean = code.replace("-", "").replace(" ", "").strip().upper()
+    lat, lng = _dp.decode(clean)
     return lat, lng
 
 
