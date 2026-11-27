@@ -76,6 +76,34 @@ Server STT/TTS (sherpa-onnx) is loaded lazily per language. The fallback chain i
 
 ---
 
+## Call Layer decisions (Steps 1–2)
+
+**D21: Simulated call — no telephony**
+The call layer (`/call`) is a UI simulation. It does not connect to any phone network, SIP provider, or telephony API. The line `"Simulated call. Not connected to a phone network."` is visible on every screen of the call experience at all times, including pitch mode (`?pitch=1`) and during the scripted demo.
+
+**D22: Half-duplex mic during TTS**
+When Pata Bolo is speaking (server or browser TTS), the customer mic is paused and displays `"Pata Bolo is speaking"`. This prevents TTS audio from being re-captured by the STT session.
+
+**D23: Rule-based intent classifier — LLM only on OTHER**
+The rule parser covers all 8 intents (`LOCATE_CUSTOMER`, `ASK_LOCATION`, `ASK_DISTANCE`, `REPEAT`, `CONFIRM`, `DENY`, `ARRIVED`, `OTHER`) using phrase patterns from `backend/app/lexicon.json` in `hi/en/mr/ta`. LLM classification is invoked only when the rule parser returns `OTHER`, behind a 4-second timeout and Pydantic schema validation.
+
+**D24: Template translation — no MT API**
+Driver instructions are generated from landmark-annotated step templates in `hi/en/mr/ta`. No free-text machine translation API is used, keeping output predictable and avoiding cloud dependency.
+
+**D25: Auto-follow 1.2s dwell**
+Auto-follow flips the card to whoever the layer is currently serving. A 1.2-second minimum dwell prevents rapid successive flips. A manual flip disables auto-follow until the user taps `"Turn back on"`.
+
+**D26: Call state in-memory, 30-min TTL, no transcripts logged**
+Call state (`call_id` → languages, active pin, action history) is stored in-process memory with a 30-minute TTL. Transcripts and coordinates are never persisted or logged.
+
+**D27: Vitest@2 for flip state machine unit tests**
+Vitest v2 is used because the project builds on `vite@5.4` (Vitest v5+ requires Vite 6+). The flip and auto-follow state machine logic is tested with fake timers in `frontend/src/__tests__/flipMachine.test.ts`.
+
+**D28: Pitch mode via `?pitch=1`**
+Pitch mode hides the top bar chrome, keeps the simulated call notice visible, shows a single `"Start demo"` CTA, and requests a screen wake lock via `navigator.wakeLock.request('screen')`.
+
+---
+
 ## Ambiguities resolved by simplest option
 
 - "Third deliverable" in submission: placeholder note retained in `PATA_BOLO_BUILD_SPEC.md` for team confirmation.

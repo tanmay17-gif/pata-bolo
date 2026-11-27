@@ -133,6 +133,19 @@ External (all free, no key): OpenStreetMap tiles · Overpass API · Nominatim ·
 
 ---
 
+## Call Layer (`/call`)
+
+The Call Layer demonstrates Pata Bolo mediating a live conversation between a customer and a delivery driver on a single mobile screen:
+
+- **Simulated call**: This is a UI simulation (`"Simulated call. Not connected to a phone network."` is displayed on every screen). It does not connect to any telephony API or phone network.
+- **Flip card UI**: Flips between the **Customer** phone (light surface, mic, transcript bubbles, DIGIPIN card) and the **Driver** phone (dark `#0E1116` surface, Leaflet route map, large landmark-based instruction, `Phir se bolo` / `Pahunch gaya` actions).
+- **Auto-follow**: Automatically flips to whichever side Pata Bolo is currently serving (1.2 s minimum dwell); manual flip turns auto-follow off until re-enabled.
+- **Layer strip**: Always-docked 4-node pipeline (`Heard` → `Understood` → `Placed` → `Delivered`) with an expandable sheet showing live step timings (`Trace`) and an architecture view (`How it connects`: Today vs Planned).
+- **Scripted demo & replay**: Tap **Run demo** on `/call` to run the 3-scene scripted Hindi → Tamil call through `/api/call` (with offline fixture fallback in `backend/fixtures/call_script.json`). Use the replay bar to scrub through recorded events at `1×` or `2×`.
+- **Pitch mode**: Open `/call?pitch=1` to hide top-bar chrome, keep the simulated call notice visible, request a screen wake lock, and show a single **Start demo** action.
+
+---
+
 ## Lite mode
 
 ```bash
@@ -153,7 +166,7 @@ python3 -m venv .venv
 
 Frontend:
 ```bash
-cd frontend && npm install && npm run build
+cd frontend && npm install && npx vitest run && npm run build
 ```
 
 ---

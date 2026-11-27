@@ -547,7 +547,7 @@ function CustomerFace({
             placeholder="Type your location…"
             aria-label="Type your location"
           />
-          <button className="btn-primary call-send-btn" onClick={sendText} disabled={!inputText.trim()}>
+          <button className="btn btn-primary call-send-btn" onClick={sendText} disabled={!inputText.trim()}>
             Send
           </button>
         </div>
@@ -1077,7 +1077,7 @@ export default function CallPage() {
 
       {pitchMode && (
         <div className="call-pitch-actions">
-          <button className="btn-primary" onClick={runDemo}>Start demo</button>
+          <button className="btn btn-primary" onClick={runDemo}>Start demo</button>
         </div>
       )}
 
@@ -1117,7 +1117,7 @@ export default function CallPage() {
       {/* demo button (empty state only) */}
       {!pitchMode && state.bubbles.length === 0 && !state.demoRunning && (
         <div className="call-demo-btn-wrap">
-          <button className="btn-primary" onClick={runDemo}>Run demo</button>
+          <button className="btn btn-primary" onClick={runDemo}>Run demo</button>
           <span className="text-muted text-xs" style={{ marginTop: 4 }}>3 scripted scenes, hi → ta</span>
         </div>
       )}
