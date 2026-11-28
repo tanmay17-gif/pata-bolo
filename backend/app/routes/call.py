@@ -13,21 +13,23 @@ from pydantic import BaseModel, Field
 from backend.app.call_state import create_call, get_call
 from backend.app.deadline import Deadline
 from backend.app.layer import process_utterance
+from backend.app.neighborhood import schedule_prefetch
 
 router = APIRouter()
 
 _SCRIPT_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "call_script.json"
 
 
-class CreateCallRequest(BaseModel):
-    customer_lang: Literal["hi", "en", "mr", "ta"] = "hi"
-    driver_lang: Literal["hi", "en", "mr", "ta"] = "ta"
-
-
 class LatLngPoint(BaseModel):
     lat: float = Field(..., ge=-90.0, le=90.0)
     lng: float = Field(..., ge=-180.0, le=180.0)
     acc: float = Field(25.0, ge=0.0, le=50000.0)
+
+
+class CreateCallRequest(BaseModel):
+    customer_lang: Literal["hi", "en", "mr", "ta"] = "hi"
+    driver_lang: Literal["hi", "en", "mr", "ta"] = "ta"
+    gps: Optional[LatLngPoint] = None
 
 
 class UtteranceRequest(BaseModel):
@@ -41,7 +43,11 @@ class UtteranceRequest(BaseModel):
 
 @router.post("/call")
 async def start_call(req: CreateCallRequest) -> dict:
+    if req.gps and not (2.5 <= req.gps.lat <= 38.5 and 63.5 <= req.gps.lng <= 99.5):
+        raise HTTPException(status_code=400, detail="Location outside India bounds")
     state = create_call(customer_lang=req.customer_lang, driver_lang=req.driver_lang)
+    if req.gps:
+        schedule_prefetch(state.call_id, req.gps.lat, req.gps.lng)
     return {
         "call_id": state.call_id,
         "customer_lang": state.customer_lang,
@@ -65,6 +71,8 @@ async def call_utterance(call_id: str, req: UtteranceRequest) -> dict:
 
     if req.gps and not (2.5 <= req.gps.lat <= 38.5 and 63.5 <= req.gps.lng <= 99.5):
         raise HTTPException(status_code=400, detail="Location outside India bounds")
+    if req.gps and req.use_fixture is not True:
+        schedule_prefetch(call_id, req.gps.lat, req.gps.lng)
 
     deadline = Deadline.after(8.0)
     started = time.perf_counter()

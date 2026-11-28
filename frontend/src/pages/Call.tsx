@@ -1224,10 +1224,10 @@ export default function CallPage({
 
   const ensureCallId = useCallback(async (): Promise<string> => {
     if (state.callId) return state.callId;
-    const res = await api.createCall(state.customerLang, state.driverLang);
+    const res = await api.createCall(state.customerLang, state.driverLang, liveGps);
     dispatch({ type: 'SET_CALL_ID', id: res.call_id });
     return res.call_id;
-  }, [state.callId, state.customerLang, state.driverLang]);
+  }, [state.callId, state.customerLang, state.driverLang, liveGps]);
 
   const applyResult = useCallback((res: CallUtteranceResponse, speaker: Face, text: string, speechLang: Lang) => {
     if (speaker === 'customer' && res.intent === 'LOCATE_CUSTOMER') {

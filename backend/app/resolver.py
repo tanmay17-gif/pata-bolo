@@ -14,6 +14,7 @@ import asyncio
 import logging
 import math
 import re
+import time
 import unicodedata
 from itertools import product
 from typing import Any, Optional
@@ -34,6 +35,7 @@ from backend.app.geo import (
     weighted_mean_point,
 )
 from backend.app.memory import get_aliases_near
+from backend.app.neighborhood import get_local_index
 from backend.app.overpass import (
     fetch_landmark_candidates,
     geocode_area,
@@ -354,6 +356,23 @@ async def resolve_location(
     sources_seen: list[str] = []
     matched_landmarks: list[dict[str, Any]] = []
     memory_aliases = await get_aliases_near(lat, lng, scaled_radius)
+    index_started = time.perf_counter()
+    local_index = None if use_fixture else await get_local_index(lat, lng)
+    if trace is not None:
+        trace.append({
+            "step": "local_index",
+            "ms": round((time.perf_counter() - index_started) * 1000, 1),
+            "detail": (
+                f"{len(local_index.get('elements', []))} feature(s) from {local_index.get('source')}"
+                if local_index else "no warm neighborhood tile"
+            ),
+            "data": {
+                "source": local_index.get("source") if local_index else "none",
+                "age_s": round(local_index.get("age_s", 0.0), 1) if local_index else None,
+                "feature_count": len(local_index.get("elements", [])) if local_index else 0,
+                "radius_m": 1500,
+            },
+        })
 
     def score_elements(
         elements: list[dict],
@@ -438,6 +457,36 @@ async def resolve_location(
         category_tags = _category_tags(category)
 
         used_radius = scaled_radius
+        local_scored: list[dict[str, Any]] = []
+        local_source = local_index.get("source") if local_index else None
+        if local_index:
+            local_elements = local_index.get("elements", [])
+            local_roads = _road_ways(local_elements)
+            local_entrances = [
+                elem for elem in local_elements
+                if elem.get("tags", {}).get("entrance")
+            ]
+            local_scored = score_elements(
+                local_elements,
+                local_source or "index",
+                1500,
+                query_text,
+                category,
+                hints,
+                local_roads,
+                local_entrances,
+            )
+            scored.extend(local_scored)
+            if local_scored:
+                sources_seen.append(local_source or "index")
+                selected_road_ways = local_roads
+        local_best = max(local_scored, key=lambda item: item["score"], default=None)
+        local_confident = bool(
+            local_best
+            and local_best.get("fuzzy", 0.0) >= 0.88
+            and local_best.get("score_components", {}).get("category_factor", 1.0) >= 0.8
+            and local_best.get("dist_m", float("inf")) <= 1500
+        )
         if trace is not None:
             trace.append({
                 "step": "query_plan",
@@ -449,7 +498,11 @@ async def resolve_location(
                     "name_query": name_query,
                     "category": category,
                     "category_tags": category_tags,
-                    "parallel_sources": ["overpass", "photon", "nominatim"] if not use_fixture else ["fixture"],
+                    "parallel_sources": (
+                        ["index"] if local_confident
+                        else ["overpass", "photon", "nominatim"] if not use_fixture
+                        else ["fixture"]
+                    ),
                 },
             })
         overpass_args = {
@@ -458,13 +511,13 @@ async def resolve_location(
         }
         if deadline is not None:
             overpass_args["deadline"] = deadline
-        lookup_tasks = [
+        lookup_tasks = [] if local_confident else [
             ("overpass", fetch_landmark_candidates(
                 lat, lng, used_radius, name_query, category_tags, **overpass_args,
             )),
         ]
         fallback_query = name_query or spoken_text
-        if fallback_query and not use_fixture:
+        if fallback_query and not use_fixture and not local_confident:
             search_args = {"lat": lat, "lng": lng, "radius_m": 3000, "trace": trace}
             if deadline is not None:
                 search_args["deadline"] = deadline
@@ -814,10 +867,10 @@ async def resolve_location(
 def _source_summary(sources_seen: list[str], candidates: list[dict[str, Any]]) -> str:
     """Report the source that actually served matching candidates."""
     candidate_sources = {str(candidate.get("source")) for candidate in candidates}
-    for source in ("live", "cached", "photon", "nominatim", "fixture", "memory"):
+    for source in ("index", "cache", "live", "cached", "photon", "nominatim", "fixture", "memory"):
         if source in candidate_sources:
             return source
-    for source in ("live", "cached", "fixture", "photon", "nominatim", "unavailable"):
+    for source in ("index", "cache", "live", "cached", "fixture", "photon", "nominatim", "unavailable"):
         if source in sources_seen:
             return source
     return "none"

@@ -212,10 +212,10 @@ export const api = {
     return { blob, ms: msHeader ? Number(msHeader) : 0 };
   },
 
-  createCall: (customer_lang: string, driver_lang: string) =>
+  createCall: (customer_lang: string, driver_lang: string, gps?: GPS | null) =>
     apiFetch<{ call_id: string; customer_lang: string; driver_lang: string }>('/api/call', {
       method: 'POST',
-      body: JSON.stringify({ customer_lang, driver_lang }),
+      body: JSON.stringify({ customer_lang, driver_lang, gps }),
     }),
 
   callUtterance: (

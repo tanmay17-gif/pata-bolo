@@ -171,9 +171,10 @@ async def _query_overpass_mirrors(
     filters: Any,
     trace: Optional[list[dict[str, Any]]] = None,
     deadline: Optional[Deadline] = None,
+    mirror_urls: Optional[list[str]] = None,
 ) -> tuple[list[dict], str, Optional[str]]:
     """Race healthy Overpass endpoints and return the first valid response."""
-    mirrors = _overpass_mirrors()
+    mirrors = mirror_urls or _overpass_mirrors()
     queue: asyncio.Queue = asyncio.Queue()
     active: list[str] = []
 
@@ -305,6 +306,93 @@ def _load_fixture() -> list[dict]:
 def load_fixture_candidates() -> list[dict]:
     """Load the checked-in fixture for tests or an explicitly requested demo."""
     return _load_fixture()
+
+
+def _neighborhood_query(lat: float, lng: float, radius_m: int) -> str:
+    tagged_filter = r'~"^(amenity|shop|tourism|healthcare|office|public_transport|leisure|building|historic|craft|emergency|public_building)$"~"."'
+    return f"""
+[out:json][timeout:6];
+(
+  nwr["name"](around:{radius_m},{lat},{lng});
+  nwr[{tagged_filter}](around:{radius_m},{lat},{lng});
+  way["highway"](around:{radius_m},{lat},{lng});
+);
+out center tags 2000;
+"""
+
+
+def _neighborhood_quadrant_query(south: float, west: float, north: float, east: float) -> str:
+    tagged_filter = r'~"^(amenity|shop|tourism|healthcare|office|public_transport|leisure|building|historic|craft|emergency|public_building)$"~"."'
+    return f"""
+[out:json][timeout:6];
+(
+  nwr["name"]({south},{west},{north},{east});
+  nwr[{tagged_filter}]({south},{west},{north},{east});
+  way["highway"]({south},{west},{north},{east});
+);
+out center tags 1000;
+"""
+
+
+async def fetch_neighborhood(
+    lat: float,
+    lng: float,
+    radius_m: int = 1500,
+) -> list[dict]:
+    """Fetch real OSM neighborhood features for a background local index."""
+    query = _neighborhood_query(lat, lng, radius_m)
+    elements, source, mirror = await _query_overpass_mirrors(
+        query,
+        radius=radius_m,
+        filters={"named": True, "tagged_unnamed": True, "roads": True},
+    )
+    if source != "live" or len(elements) < 2000 or not mirror:
+        return elements
+
+    lat_delta = radius_m / 111_320.0
+    cos_lat = max(0.1, abs(math.cos(math.radians(lat))))
+    lng_delta = radius_m / (111_320.0 * cos_lat)
+    south, north = lat - lat_delta, lat + lat_delta
+    west, east = lng - lng_delta, lng + lng_delta
+    mid_lat, mid_lng = (south + north) / 2.0, (west + east) / 2.0
+    boxes = [
+        (south, west, mid_lat, mid_lng),
+        (south, mid_lng, mid_lat, east),
+        (mid_lat, west, north, mid_lng),
+        (mid_lat, mid_lng, north, east),
+    ]
+    queries = [
+        _query_overpass_mirrors(
+            _neighborhood_quadrant_query(*box),
+            radius=radius_m,
+            filters={"named": True, "tagged_unnamed": True, "roads": True, "quadrant": index + 1},
+            mirror_urls=[mirror],
+        )
+        for index, box in enumerate(boxes)
+    ]
+    quadrants = await asyncio.gather(*queries, return_exceptions=True)
+    split_elements = [
+        element
+        for outcome in quadrants
+        if not isinstance(outcome, BaseException) and outcome[1] == "live"
+        for element in outcome[0]
+    ]
+    if not split_elements:
+        return elements
+    return _dedupe_osm_elements(split_elements)
+
+
+def _dedupe_osm_elements(elements: list[dict]) -> list[dict]:
+    deduped: dict[tuple[Any, ...], dict] = {}
+    for elem in elements:
+        if elem.get("id") is not None:
+            key = (elem.get("type"), elem.get("id"))
+        else:
+            latlng = _candidate_lat_lng(elem)
+            tags = elem.get("tags", {})
+            key = (elem.get("type"), latlng, tags.get("name"), tuple(sorted(tags.items())))
+        deduped[key] = elem
+    return list(deduped.values())
 
 
 async def geocode_area(
