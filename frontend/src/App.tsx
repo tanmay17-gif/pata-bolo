@@ -133,7 +133,7 @@ function SettingsSheet({
           <div className="toggle-row">
             <div>
               <div className="toggle-label">Demo data</div>
-              <div className="toggle-desc">Use offline Mumbai fixture — no internet needed</div>
+              <div className="toggle-desc">Use offline fixture data — no internet needed</div>
             </div>
             <label className="toggle" aria-label="Demo data">
               <input

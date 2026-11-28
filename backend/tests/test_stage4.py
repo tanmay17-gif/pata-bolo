@@ -6,7 +6,7 @@ Stage 4 comprehensive verification tests:
 - Lite mode behaviour
 - End-to-end HTTP rate limit (429 + Retry-After)
 - Out-of-India GPS rejection (400) & oversized transcript/body rejection
-- Overpass blocked -> circuit breaker opens & fixture fallback works
+- Overpass blocked -> circuit breaker opens without serving demo fixture data
 - Memory GeoJSON >= 3 confirmations & level-9 coarsening; ADMIN_TOKEN gating (404 when unset)
 - Concurrency saturation -> 503 + Retry-After
 - Signed driver links API (/api/sign-link & /api/verify-link)
@@ -157,7 +157,7 @@ class TestValidationAndRateLimitHTTP:
 
 class TestOverpassCircuitBreakerFallback:
     @pytest.mark.asyncio
-    async def test_overpass_failures_trigger_breaker_and_fixture(self, monkeypatch):
+    async def test_overpass_failures_trigger_breaker_without_using_fixture(self, monkeypatch):
         from backend.app import overpass
         from backend.app.circuit_breaker import get_breaker
 
@@ -170,11 +170,29 @@ class TestOverpassCircuitBreakerFallback:
             mock_post.side_effect = Exception("Network blocked")
             for _ in range(3):
                 elems, src = await overpass.fetch_candidates(19.076, 72.8777, use_fixture=False)
-                assert src == "fixture"
-                assert len(elems) > 0
+                assert src == "unavailable"
+                assert elems == []
             assert b.is_open()
         # Reset breaker for subsequent tests
         b.record_success()
+
+    def test_landmark_query_filters_name_fields_and_category_without_result_cap(self):
+        from backend.app.overpass import _landmark_query
+
+        query, filters = _landmark_query(
+            12.0,
+            77.0,
+            500,
+            "axis",
+            [{"amenity": "bank"}, {"amenity": "atm"}],
+        )
+        assert "brand" in query
+        assert "operator" in query
+        assert "alt_name" in query
+        assert '"amenity"~"^bank$"' in query
+        assert '"amenity"~"^atm$"' in query
+        assert "out center geom tags;" in query
+        assert filters["result_limit"] is None
 
 
 class TestMemoryPrivacyAndAdminGating:

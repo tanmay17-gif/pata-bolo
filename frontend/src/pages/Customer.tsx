@@ -11,7 +11,7 @@ import { speak } from '../voice/tts';
 import { detectIntent } from '../voice/intents';
 import { startWhisperStream, getLevel, vibrate, type WhisperStream } from '../voice/whisper';
 import { api, type ResolveResponse, type GPS, type Candidate } from '../api';
-import MapView, { type MapPoint } from '../map';
+import MapView from '../map';
 
 type FlowState =
   | 'IDLE'
@@ -25,15 +25,6 @@ type FlowState =
   | 'SHARE_OFFER'
   | 'TEACH'
   | 'DONE';
-
-// Default anchor (Mumbai fixture) when GPS has not locked yet so map is visible on load
-const DEFAULT_CENTER: GPS = { lat: 19.0760, lng: 72.8777, acc: 100 };
-const FAINT_NEARBY_LANDMARKS: MapPoint[] = [
-  { lat: 19.0764, lng: 72.8775, label: 'Hari Sweets' },
-  { lat: 19.0767, lng: 72.8781, label: 'Neela Mandir' },
-  { lat: 19.0757, lng: 72.8784, label: 'Axis Bank ATM' },
-  { lat: 19.0754, lng: 72.8771, label: 'Sai Hospital' },
-];
 
 // ── Loading progress (3 steps + skeleton) ────────────────────────────────
 function LoadingSteps({ flow }: { flow: FlowState }) {
@@ -217,7 +208,7 @@ export default function CustomerPage() {
 
     setFlow('PARSING');
     setError(null);
-    const activeGps = gpsOverride || gps || (demoData ? { lat: 19.076, lng: 72.8777, acc: 25 } : null);
+    const activeGps = gpsOverride || gps || null;
 
     setTimeout(() => setFlow('RESOLVING'), 250);
 
@@ -406,7 +397,7 @@ export default function CustomerPage() {
   // Degraded state check (inline notice shown ONLY when degraded)
   const sttModelState = modelStates?.[lang]?.stt?.state;
   const degradedReason = demoData
-    ? 'Using offline demo data (Mumbai)'
+    ? 'Using offline demo data'
     : sttModelState === 'downloading'
     ? 'Speech model downloading — using browser speech meanwhile'
     : privateSpeech && sttModelState !== 'ready'
@@ -417,26 +408,32 @@ export default function CustomerPage() {
     ? result.pin
     : gps
     ? { lat: gps.lat, lng: gps.lng, radius_m: Math.min(80, Math.round(gps.acc)) }
-    : { lat: DEFAULT_CENTER.lat, lng: DEFAULT_CENTER.lng, radius_m: 0 };
+    : null;
 
-  const examplePhrase = t.samplePhrases?.[0] || 'Hari Sweets ke saamne';
+  const examplePhrase = t.samplePhrases?.[0] || 'Near a pharmacy';
 
   return (
     <div>
       {/* Live map fills top half immediately on load */}
       <div className="map-top" aria-label="Live neighbourhood map">
-        <MapView
-          variant="hero"
-          pin={mapCenterPin}
-          constraints={result?.constraints || []}
-          candidates={result?.candidates || []}
-          faintLandmarks={result?.pin ? undefined : FAINT_NEARBY_LANDMARKS}
-          onMapClick={(lat, lng) => {
-            const tappedGps: GPS = { lat, lng, acc: 30 };
-            setGps(tappedGps);
-            if (transcript.trim()) resolveTranscript(transcript, tappedGps);
-          }}
-        />
+        {mapCenterPin ? (
+          <MapView
+            variant="hero"
+            pin={mapCenterPin}
+            constraints={result?.constraints || []}
+            candidates={result?.candidates || []}
+            onMapClick={(lat, lng) => {
+              const tappedGps: GPS = { lat, lng, acc: 30 };
+              setGps(tappedGps);
+              if (transcript.trim()) resolveTranscript(transcript, tappedGps);
+            }}
+          />
+        ) : (
+          <div className="call-driver-map-empty" role="status">
+            <MapPin size={24} aria-hidden="true" />
+            <span>Waiting for location</span>
+          </div>
+        )}
       </div>
 
       {/* Main thumb-zone controls */}

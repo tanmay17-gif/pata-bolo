@@ -34,11 +34,11 @@ export default function MemoryPage() {
 
   const center = aliases.length > 0
     ? { lat: aliases[0].lat, lng: aliases[0].lng, radius_m: 0 }
-    : { lat: 19.0760, lng: 72.8777, radius_m: 0 };
+    : null;
 
   return (
     <div>
-      {!loading && aliases.length > 0 && (
+      {!loading && center && aliases.length > 0 && (
         <div className="map-top" aria-label="Remembered places map">
           <MapView
             variant="hero"

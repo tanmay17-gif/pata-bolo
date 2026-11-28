@@ -22,6 +22,8 @@ class CallState:
     driver_lang: str = "hi"
     pin: Optional[dict[str, float]] = None
     pin_confirmed: bool = False
+    awaiting_customer_location: bool = False
+    pending_resolution: Optional[dict[str, Any]] = None
     customer_name: str = "Customer Asha"
     digipin: Optional[str] = None
     confidence: float = 0.0

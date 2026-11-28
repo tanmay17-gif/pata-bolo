@@ -12,11 +12,15 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import unicodedata
 from itertools import product
 from typing import Any, Optional
 
-from indic_transliteration.sanscript import DEVANAGARI, IAST, transliterate
+from indic_transliteration.sanscript import (
+    BENGALI, DEVANAGARI, GUJARATI, GURMUKHI, IAST, KANNADA,
+    MALAYALAM, ORIYA, TAMIL, TELUGU, transliterate,
+)
 from rapidfuzz import fuzz
 
 from backend.app.digipin_util import encode_digipin, format_digipin
@@ -28,63 +32,37 @@ from backend.app.geo import (
     weighted_mean_point,
 )
 from backend.app.memory import get_aliases_near
-from backend.app.overpass import fetch_candidates, geocode_area, search_photon
+from backend.app.overpass import (
+    fetch_landmark_candidates,
+    geocode_area,
+    load_fixture_candidates,
+    search_nominatim,
+    search_photon,
+)
+from backend.app.parser import CATEGORY_LEXICON
 from backend.app.readback import build_readback, build_readback_roman
 
 logger = logging.getLogger(__name__)
-
-# Category → OSM tag checks
-_CATEGORY_TAGS: dict[str, list[tuple[str, str]]] = {
-    "place_of_worship": [("amenity", "place_of_worship")],
-    "school": [("amenity", "school")],
-    "hospital": [("amenity", "hospital"), ("amenity", "clinic")],
-    "fuel_station": [("amenity", "fuel")],
-    "bank": [("amenity", "bank"), ("amenity", "atm")],
-    "bus_stop": [
-        ("highway", "bus_stop"),
-        ("public_transport", "stop_position"),
-        ("railway", "station"),
-    ],
-    "intersection": [("highway", "traffic_signals"), ("highway", "turning_circle")],
-    "sweets": [("cuisine", "sweets"), ("shop", "confectionery")],
-    "bakery": [("shop", "bakery")],
-    "pharmacy": [("amenity", "pharmacy")],
-    "tea_shop": [("amenity", "cafe"), ("shop", "tea")],
-    "grocery": [("shop", "convenience"), ("shop", "supermarket")],
-    "paan_shop": [("shop", "tobacco"), ("shop", "kiosk")],
-}
 
 _HIGHWAY_TYPES = {
     "motorway", "trunk", "primary", "secondary", "tertiary",
     "residential", "service", "unclassified",
 }
 
-_GENERIC_CATEGORY_WORDS = {
-    "mandir", "temple", "kovil", "koil", "masjid", "mosque", "church", "gurudwara",
-    "school", "hospital", "petrol pump", "bank", "atm", "station", "bus stand",
-    "chowk", "bakery", "medical", "pharmacy", "kirana", "मंदिर", "मस्जिद", "शाळा",
-}
+_INDIC_SCHEMES = [
+    (0x0900, 0x097F, DEVANAGARI),
+    (0x0980, 0x09FF, BENGALI),
+    (0x0A00, 0x0A7F, GURMUKHI),
+    (0x0A80, 0x0AFF, GUJARATI),
+    (0x0B00, 0x0B7F, ORIYA),
+    (0x0B80, 0x0BFF, TAMIL),
+    (0x0C00, 0x0C7F, TELUGU),
+    (0x0C80, 0x0CFF, KANNADA),
+    (0x0D00, 0x0D7F, MALAYALAM),
+]
 
-
-_DEVANAGARI_LOANWORDS = {
-    "स्वीट्स": "sweets",
-    "स्वीट": "sweet",
-    "हॉस्पिटल": "hospital",
-    "स्कूल": "school",
-    "बैंक": "bank",
-    "बँक": "bank",
-    "मेडिकल": "medical",
-    "स्टेशन": "station",
-    "पंप": "pump",
-    "पेट्रोल": "petrol",
-    "बेकरी": "bakery",
-    "डोमिनोज": "dominos",
-    "डोमिनोज़": "dominos",
-    "सुपरमार्केट": "supermarket",
-    "फार्मेसी": "pharmacy",
-    "चौक": "chowk",
-    "मंदिर": "mandir",
-}
+_NAME_FIELDS = ("name", "brand", "operator", "alt_name", "short_name", "name:en", "name:hi", "name:mr", "name:ta")
+_NAME_VARIANTS = (("ksh", "x"), ("ks", "x"), ("ee", "i"), ("oo", "u"), ("aa", "a"), ("ph", "f"), ("v", "w"))
 
 
 def _strip_diacritics(text: str) -> str:
@@ -92,29 +70,52 @@ def _strip_diacritics(text: str) -> str:
     return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
 
 
+def _fold_name_spelling(text: str) -> str:
+    text = _strip_diacritics(unicodedata.normalize("NFKC", text)).lower()
+    for src, dst in _NAME_VARIANTS:
+        text = text.replace(src, dst)
+    return text
+
+
+def _category_name_stopwords() -> set[str]:
+    words = {"the", "of"}
+    for config in CATEGORY_LEXICON.values():
+        for keyword in config.get("keywords", []):
+            candidate = unicodedata.normalize("NFKC", str(keyword)).lower()
+            for low, high, scheme in _INDIC_SCHEMES:
+                if any(low <= ord(char) <= high for char in candidate):
+                    try:
+                        candidate = transliterate(candidate, scheme, IAST)
+                    except Exception:
+                        pass
+                    break
+            candidate = _fold_name_spelling(candidate)
+            words.update(re.findall(r"[\w]+", candidate, flags=re.UNICODE))
+    return words
+
+
+_CATEGORY_NAME_STOPWORDS = _category_name_stopwords()
+
+
 def _normalise_name(name: str) -> str:
-    """Lowercase, NFKC, transliterate Devanagari to ASCII Latin for fuzzy matching."""
+    """Normalize spelling, punctuation, and supported Indic scripts for matching."""
     name = unicodedata.normalize("NFKC", name).lower().strip()
-    for dev, lat in _DEVANAGARI_LOANWORDS.items():
-        if dev in name:
-            name = name.replace(dev, f" {lat} ")
-    try:
-        name = transliterate(name, DEVANAGARI, IAST)
-    except Exception:
-        pass
-    name = _strip_diacritics(name).lower()
-    # Collapse common Indian spelling / vowel variants
-    for src, dst in [("ee", "i"), ("oo", "u"), ("aa", "a"), ("ph", "f"), ("v", "w"), ("y ", "i ")]:
-        name = name.replace(src, dst)
-    for w in [" the ", " shop ", " store "]:
-        name = f" {name} ".replace(w, " ")
-    return " ".join(name.split())
+    for low, high, scheme in _INDIC_SCHEMES:
+        if any(low <= ord(char) <= high for char in name):
+            try:
+                name = transliterate(name, scheme, IAST)
+            except Exception:
+                pass
+            break
+    name = _fold_name_spelling(name)
+    name = re.sub(r"[^\w]+", " ", name, flags=re.UNICODE)
+    return " ".join(word for word in name.split() if word not in _CATEGORY_NAME_STOPWORDS)
 
 
 def _candidate_names(elem: dict) -> list[str]:
     tags = elem.get("tags", {})
     names = []
-    for key in ["name", "name:en", "name:hi", "name:mr", "name:ta", "alt_name"]:
+    for key in _NAME_FIELDS:
         v = tags.get(key)
         if v and v not in names:
             names.append(v)
@@ -126,6 +127,14 @@ def _candidate_lat_lng(elem: dict) -> Optional[tuple[float, float]]:
         return elem["center"]["lat"], elem["center"]["lon"]
     if "lat" in elem and "lon" in elem:
         return elem["lat"], elem["lon"]
+    geometry = elem.get("geometry") or []
+    if geometry:
+        points = [(float(point["lat"]), float(point["lon"])) for point in geometry if "lat" in point and "lon" in point]
+        if points:
+            return (
+                sum(point[0] for point in points) / len(points),
+                sum(point[1] for point in points) / len(points),
+            )
     return None
 
 
@@ -137,23 +146,85 @@ def _fuzzy_score(query: str, candidate_names: list[str]) -> float:
     for name in candidate_names:
         n = _normalise_name(name)
         s1 = fuzz.token_set_ratio(q, n) / 100.0
-        # Avoid inflating tiny (<=4 char) candidate names against long multi-word queries
-        if len(n) <= 4 and n not in q.split():
-            s2 = fuzz.ratio(q, n) / 100.0
-        else:
-            s2 = fuzz.partial_ratio(q, n) / 100.0
-        best = max(best, 0.55 * s1 + 0.45 * s2)
+        s2 = fuzz.WRatio(q, n) / 100.0
+        s3 = fuzz.partial_ratio(q, n) / 100.0
+        best = max(best, 0.40 * s1 + 0.40 * s2 + 0.20 * s3)
     return best
 
 
 def _matches_category(tags: dict, category: Optional[str]) -> bool:
     if not category:
         return False
-    for k, v in _CATEGORY_TAGS.get(category, []):
-        if tags.get(k) == v:
+    for tag in CATEGORY_LEXICON.get(category, {}).get("osm_tags", []):
+        if any(str(tags.get(k, "")).lower() == str(v).lower() for k, v in tag.items()):
             return True
-    amenity = (tags.get("amenity", "") + " " + tags.get("shop", "")).lower()
-    return category.lower() in amenity
+    return False
+
+
+def _category_tags(category: Optional[str]) -> list[dict[str, str]]:
+    return [
+        {str(key): str(value)}
+        for item in CATEGORY_LEXICON.get(category or "", {}).get("osm_tags", [])
+        for key, value in item.items()
+    ]
+
+
+def _category_factor(tags: dict, category: Optional[str]) -> float:
+    if not category:
+        return 1.0
+    if _matches_category(tags, category):
+        return 1.0
+    # External geocoders often omit the OSM feature tags but still return an exact name.
+    if not any(key in tags for config in CATEGORY_LEXICON.values() for tag in config.get("osm_tags", []) for key in tag):
+        return 0.8
+    return 0.45
+
+
+def _brand_factor(query: Optional[str], tags: dict) -> tuple[float, bool]:
+    if not query:
+        return 1.0, False
+    brands = [str(tags[key]) for key in ("brand", "operator") if tags.get(key)]
+    if not brands:
+        return 1.0, False
+    score = _fuzzy_score(query, brands)
+    return (1.0 if score >= 0.65 else 0.55), score >= 0.65
+
+
+def _candidate_anchor(
+    elem: dict,
+    road_ways: list[dict],
+    entrances: list[dict],
+    gps: Optional[tuple[float, float]],
+) -> tuple[Optional[tuple[float, float]], Optional[tuple[float, float]]]:
+    """Prefer a nearby named entrance or building edge over a way's center point."""
+    center = _candidate_lat_lng(elem)
+    if center is None:
+        return None, None
+    road_point, _ = nearest_road_from_ways(center[0], center[1], road_ways)
+    geometry = elem.get("geometry") or []
+    polygon = len(geometry) >= 4 and (
+        geometry[0].get("lat") == geometry[-1].get("lat")
+        and geometry[0].get("lon") == geometry[-1].get("lon")
+    )
+
+    if polygon:
+        reference = road_point or gps or center
+        boundary, _ = nearest_road_from_ways(
+            reference[0], reference[1], [{"geometry": geometry}],
+        )
+        anchor = boundary or center
+    else:
+        anchor = center
+
+    nearby_entrances = []
+    for entrance in entrances:
+        entrance_pos = _candidate_lat_lng(entrance)
+        if entrance_pos and haversine(center[0], center[1], entrance_pos[0], entrance_pos[1]) <= 60:
+            nearby_entrances.append(entrance_pos)
+    if nearby_entrances:
+        target = road_point or gps or anchor
+        anchor = min(nearby_entrances, key=lambda point: haversine(target[0], target[1], point[0], point[1]))
+    return anchor, road_point
 
 
 def _road_ways(elements: list[dict]) -> list[dict]:
@@ -174,7 +245,7 @@ def _road_label(elem: dict, pos: tuple[float, float], road_ways: list[dict]) -> 
         return road_name
     if tags.get("addr:suburb"):
         return tags["addr:suburb"]
-    return f"{pos[0]:.4f}, {pos[1]:.4f}"
+    return "nearby street"
 
 
 async def resolve_location(
@@ -186,6 +257,7 @@ async def resolve_location(
     use_fixture: bool,
     trace: Optional[list[dict[str, Any]]] = None,
 ) -> dict:
+    """Resolve each spoken landmark against nearby, category-filtered live OSM data."""
     if trace is not None:
         trace.append({
             "step": "parsed_landmarks",
@@ -193,7 +265,12 @@ async def resolve_location(
             "detail": f"{len(parsed)} landmark(s)",
             "data": {
                 "landmarks": [
-                    {"text": lm.get("text"), "relation": lm.get("relation"), "category": lm.get("category")}
+                    {
+                        "text": lm.get("text"),
+                        "name_query": lm.get("name_query"),
+                        "relation": lm.get("relation"),
+                        "category": lm.get("category"),
+                    }
                     for lm in parsed
                 ],
             },
@@ -203,381 +280,461 @@ async def resolve_location(
             trace.append({"step": "final_pin", "ms": 0.0, "detail": "no GPS or landmark"})
         return _no_match_response(lang, reason="empty")
 
-    lat = gps["lat"] if gps else None
-    lng = gps["lng"] if gps else None
-    acc = gps.get("acc", 50.0) if gps else 50.0
-    # Scale search radius with reported GPS accuracy: max(1 km, 2 * acc), capped at 3 km
-    radius = max(1000, min(3000, int(round(2 * acc)))) if acc else 1000
-    prox_decay = max(350.0, float(acc) * 2.5) if acc else 350.0
+    lat = gps.get("lat") if gps else None
+    lng = gps.get("lng") if gps else None
+    acc = float(gps.get("acc", 50.0)) if gps else 500.0
+    has_gps = gps is not None
 
-    # Extract area_hint from parsed extras if not explicitly passed
     if not area_hint:
         for lm in parsed:
-            ah = lm.get("extras", {}).get("area_hint")
-            if ah:
-                area_hint = str(ah)
+            hint = lm.get("extras", {}).get("area_hint")
+            if hint:
+                area_hint = str(hint)
                 break
 
-    # Without GPS, geocode area_hint through Nominatim
-    if lat is None and area_hint:
-        if use_fixture:
-            # Deterministic fixture anchor for offline testing
-            lat, lng = 19.0760, 72.8777
+    if lat is None and use_fixture:
+        fixture_elements = load_fixture_candidates()
+        fixture_points = [
+            _candidate_lat_lng(elem)
+            for elem in fixture_elements
+            if elem.get("type") in ("node", "way", "relation")
+            and "highway" not in elem.get("tags", {})
+            and _candidate_lat_lng(elem) is not None
+        ]
+        if fixture_points:
+            lat = sum(point[0] for point in fixture_points) / len(fixture_points)
+            lng = sum(point[1] for point in fixture_points) / len(fixture_points)
             acc = 500.0
-        else:
-            coords = await geocode_area(area_hint, trace=trace)
-            if coords:
-                lat, lng = coords
-                acc = 500.0
-
-    # Fetch candidates
-    if lat is not None and lng is not None:
-        if trace is not None:
-            trace.append({
-                "step": "query_plan",
-                "ms": 0.0,
-                "detail": "Current broad Overpass lookup",
-                "data": {
-                    "service": "overpass",
-                    "radius_m": radius,
-                    "filters": ['nwr["name"]', 'way["highway"]'],
-                    "landmarks": [lm.get("text") for lm in parsed],
-                },
-            })
-        elements, overpass_source = await fetch_candidates(lat, lng, radius, use_fixture, trace=trace)
-    else:
-        elements, overpass_source = [], "fixture" if use_fixture else "none"
-
-    if trace is not None:
-        trace.append({
-            "step": "candidate_source",
-            "ms": 0.0,
-            "detail": f"{overpass_source}: {len(elements)} source element(s)",
-            "data": {
-                "source": overpass_source,
-                "candidate_element_count": len(elements),
-                "fixture_notice": overpass_source == "fixture" and not use_fixture,
-                "demo_mode": bool(use_fixture),
-            },
-        })
-
-    road_ways = _road_ways(elements)
-
-    # Named candidates (exclude highways)
-    named = [
-        e for e in elements
-        if e.get("tags", {}).get("name")
-        and e.get("type") in ("node", "way", "relation")
-        and "highway" not in e.get("tags", {})
-    ]
-
-    mem_aliases = []
-    if lat is not None and lng is not None:
-        mem_aliases = await get_aliases_near(lat, lng, radius)
-
-    matched_landmarks = []
-    for lm in parsed:
-        query = lm["text"]
-        category = lm.get("category")
-        hints = lm.get("hints", {})
-        is_colour_only = bool(
-            hints.get("color")
-            and category
-            and query.strip().lower() in _GENERIC_CATEGORY_WORDS
-        )
-
-        scored = []
-
-        if is_colour_only:
-            # Colour-only descriptors (e.g. "neele mandir") match by category, never by name
-            for elem in named:
-                tags = elem.get("tags", {})
-                if not _matches_category(tags, category):
-                    continue
-                pos = _candidate_lat_lng(elem)
-                if pos is None:
-                    continue
-                dist = haversine(lat, lng, pos[0], pos[1]) if lat is not None else 0.0
-                nearness = math.exp(-dist / 500.0) if lat is not None else 0.7
-                scored.append({
-                    "name": _candidate_names(elem)[0],
-                    "lat": pos[0],
-                    "lng": pos[1],
-                    "score": round(0.75 * nearness + 0.25, 3),
-                    "fuzzy": 0.75,
-                    "score_components": {
-                        "name_similarity": 0.75,
-                        "category_match": True,
-                        "proximity": round(nearness, 4),
-                        "distance_m": round(dist, 1),
-                    },
-                    "source": "category_colour",
-                    "elem": elem,
+            if trace is not None:
+                trace.append({
+                    "step": "fixture_anchor",
+                    "ms": 0.0,
+                    "detail": "derived from explicit demo fixture",
+                    "data": {"source": "fixture", "element_count": len(fixture_points)},
                 })
-        else:
-            for elem in named:
-                cnames = _candidate_names(elem)
-                if not cnames:
+    elif lat is None and area_hint:
+        coords = await geocode_area(area_hint, trace=trace)
+        if coords:
+            lat, lng = coords
+            acc = 500.0
+
+    if lat is None or lng is None:
+        result = _no_match_response(lang, reason="no_location")
+        result["overpass_source"] = "none"
+        if trace is not None:
+            trace.append({"step": "final_pin", "ms": 0.0, "detail": "no user fix or geocoded area"})
+        return result
+
+    scaled_radius = max(1000, min(3000, int(round(2 * acc)))) if acc else 1000
+    proximity_scale = max(350.0, acc * 2.0)
+    location = (float(lat), float(lng))
+    sources_seen: list[str] = []
+    matched_landmarks: list[dict[str, Any]] = []
+    memory_aliases = await get_aliases_near(lat, lng, scaled_radius)
+
+    def score_elements(
+        elements: list[dict],
+        source: str,
+        radius_m: int,
+        name_query: Optional[str],
+        category: Optional[str],
+        hints: dict,
+        road_ways: list[dict],
+        entrances: list[dict],
+    ) -> list[dict[str, Any]]:
+        scored: list[dict[str, Any]] = []
+        colour_only = bool(hints.get("color") and not name_query)
+        for elem in elements:
+            tags = elem.get("tags", {})
+            if elem.get("type") == "way" and tags.get("highway"):
+                continue
+            names = _candidate_names(elem)
+            category_match = _matches_category(tags, category)
+            if not names and not category_match:
+                continue
+            if name_query:
+                if not names:
                     continue
-                pos = _candidate_lat_lng(elem)
-                if pos is None:
+                similarity = _fuzzy_score(name_query, names)
+                if similarity < 0.70:
+                    continue
+            else:
+                similarity = 0.85 if colour_only else (1.0 if category_match else 0.0)
+                if similarity <= 0:
                     continue
 
-                fuzzy = _fuzzy_score(query, cnames)
-                score = fuzzy
-                category_match = _matches_category(elem.get("tags", {}), category)
+            center = _candidate_lat_lng(elem)
+            anchor, road_point = _candidate_anchor(elem, road_ways, entrances, location)
+            if center is None or anchor is None:
+                continue
+            distance_m = haversine(location[0], location[1], anchor[0], anchor[1])
+            if distance_m > radius_m + max(60.0, acc):
+                continue
 
-                if category_match:
-                    score = min(1.0, score + 0.15)
+            proximity = math.exp(-distance_m / proximity_scale)
+            category_factor = _category_factor(tags, category)
+            brand_factor, brand_match = _brand_factor(name_query, tags)
+            score = similarity * category_factor * brand_factor * proximity
+            display_name = names[0] if names else (category or "nearby place")
+            scored.append({
+                "name": display_name,
+                "lat": anchor[0],
+                "lng": anchor[1],
+                "center_lat": center[0],
+                "center_lng": center[1],
+                "dist_m": distance_m,
+                "score": score,
+                "fuzzy": similarity,
+                "score_components": {
+                    "name_similarity": round(similarity, 4),
+                    "category_match": category_match,
+                    "category_factor": round(category_factor, 4),
+                    "brand_match": brand_match,
+                    "brand_factor": round(brand_factor, 4),
+                    "proximity": round(proximity, 4),
+                    "proximity_scale_m": round(proximity_scale, 1),
+                    "distance_m": round(distance_m, 1),
+                    "combined_score": round(score, 4),
+                },
+                "source": source,
+                "elem": elem,
+                "road_point": road_point,
+                "road_ways": road_ways,
+            })
+        return scored
 
-                if lat is not None and lng is not None:
-                    dist = haversine(lat, lng, pos[0], pos[1])
-                    if dist > radius:
-                        continue
-                    nearness = math.exp(-dist / prox_decay)
-                    score = 0.70 * score + 0.30 * nearness
-                else:
-                    dist = 0.0
+    for landmark_index, lm in enumerate(parsed):
+        spoken_text = str(lm.get("text", "")).strip()
+        name_query = str(lm.get("name_query") or "").strip() or None
+        category = lm.get("category")
+        hints = lm.get("hints") or {}
+        scored: list[dict[str, Any]] = []
+        selected_road_ways: list[dict] = []
+        used_radius = 0
+        query_text = name_query or None
+        category_tags = _category_tags(category)
 
-                # Require genuine text similarity (unless boosted strongly)
-                if fuzzy >= 0.45:
-                    scored.append({
-                        "name": cnames[0],
-                        "lat": pos[0],
-                        "lng": pos[1],
-                        "dist_m": dist,
-                        "score": score,
-                        "fuzzy": fuzzy,
-                        "score_components": {
-                            "name_similarity": round(fuzzy, 4),
-                            "category_match": category_match,
-                            "category_boost": 0.15 if category_match else 0.0,
-                            "proximity": round(nearness, 4) if lat is not None else None,
-                            "proximity_scale_m": round(prox_decay, 1) if lat is not None else None,
-                            "distance_m": round(dist, 1),
-                            "combined_score": round(score, 4),
-                        },
-                        "source": "osm",
-                        "elem": elem,
-                    })
+        radii = [scaled_radius] if use_fixture else list(dict.fromkeys([500, scaled_radius]))
+        for search_radius in radii:
+            used_radius = search_radius
+            if trace is not None:
+                trace.append({
+                    "step": "query_plan",
+                    "ms": 0.0,
+                    "detail": f"Overpass landmark lookup {landmark_index + 1}",
+                    "data": {
+                        "service": "overpass",
+                        "radius_m": search_radius,
+                        "name_query": name_query,
+                        "category": category,
+                        "category_tags": category_tags,
+                    },
+                })
+            elements, source = await fetch_landmark_candidates(
+                lat,
+                lng,
+                search_radius,
+                name_query,
+                category_tags,
+                use_fixture=use_fixture,
+                trace=trace,
+            )
+            sources_seen.append(source)
+            roads = _road_ways(elements)
+            entrances = [elem for elem in elements if elem.get("tags", {}).get("entrance")]
+            scored = score_elements(
+                elements, source, search_radius, query_text, category, hints, roads, entrances,
+            )
+            if scored:
+                selected_road_ways = roads
+                break
 
-        # Name-biased Photon fallback if nothing matched locally; widen 3 km -> 10 km if needed
-        if not scored and not is_colour_only and not use_fixture:
-            for step_r in dict.fromkeys([radius, 3000, 10000]):
-                photon_elems = await search_photon(query, lat=lat, lng=lng, radius_m=step_r, limit=6, trace=trace)
-                for elem in photon_elems:
-                    cnames = _candidate_names(elem)
-                    pos = _candidate_lat_lng(elem)
-                    if not cnames or pos is None:
-                        continue
-                    fuzzy = _fuzzy_score(query, cnames)
-                    if fuzzy < 0.45:
-                        continue
-                    dist = haversine(lat, lng, pos[0], pos[1]) if (lat is not None and lng is not None) else 0.0
-                    nearness = math.exp(-dist / prox_decay) if (lat is not None and lng is not None) else 0.7
-                    scored.append({
-                        "name": cnames[0],
-                        "lat": pos[0],
-                        "lng": pos[1],
-                        "dist_m": dist,
-                        "score": 0.70 * fuzzy + 0.30 * nearness,
-                        "fuzzy": fuzzy,
-                        "score_components": {
-                            "name_similarity": round(fuzzy, 4),
-                            "category_match": _matches_category(elem.get("tags", {}), category),
-                            "category_boost": 0.0,
-                            "proximity": round(nearness, 4),
-                            "proximity_scale_m": round(prox_decay, 1),
-                            "distance_m": round(dist, 1),
-                            "combined_score": round(0.70 * fuzzy + 0.30 * nearness, 4),
-                        },
-                        "source": "photon",
-                        "elem": elem,
-                    })
+        # Try biased name search when local map data has no usable match.
+        fallback_query = name_query or spoken_text
+        if not scored and fallback_query and not use_fixture:
+            for service, search_fn in (
+                ("photon", search_photon),
+                ("nominatim", search_nominatim),
+            ):
+                for search_radius in (3000, 10000):
+                    external = await search_fn(
+                        fallback_query,
+                        lat=lat,
+                        lng=lng,
+                        radius_m=search_radius,
+                        **({"limit": 50} if service == "photon" else {}),
+                        trace=trace,
+                    )
+                    sources_seen.append(service)
+                    scored = score_elements(
+                        external,
+                        service,
+                        search_radius,
+                        query_text,
+                        category,
+                        hints,
+                        [],
+                        [],
+                    )
+                    if scored:
+                        break
                 if scored:
                     break
 
-        # Add memory aliases
-        for ma in mem_aliases:
-            fuzzy = _fuzzy_score(query, [ma["alias_raw"]])
-            if fuzzy >= 0.55:
-                mscore = min(1.0, 0.5 * fuzzy + 0.5 * ma["score"])
-                scored.append({
-                    "name": ma["alias_raw"],
-                    "lat": ma["lat"],
-                    "lng": ma["lng"],
-                    "score": mscore,
-                    "fuzzy": fuzzy,
-                    "score_components": {
-                        "name_similarity": round(fuzzy, 4),
-                        "category_match": None,
-                        "category_boost": 0.0,
-                        "proximity": None,
-                        "combined_score": round(mscore, 4),
-                    },
-                    "source": "memory",
-                    "elem": {"tags": {}},
-                })
+        # Confirmed user memory can contribute a nearby place alias.
+        alias_query = name_query or spoken_text
+        for alias in memory_aliases:
+            similarity = _fuzzy_score(alias_query, [alias["alias_raw"]]) if alias_query else 0.0
+            if similarity < 0.55:
+                continue
+            distance_m = haversine(lat, lng, alias["lat"], alias["lng"])
+            if distance_m > scaled_radius:
+                continue
+            proximity = math.exp(-distance_m / proximity_scale)
+            score = similarity * proximity
+            scored.append({
+                "name": alias["alias_raw"],
+                "lat": alias["lat"],
+                "lng": alias["lng"],
+                "center_lat": alias["lat"],
+                "center_lng": alias["lng"],
+                "dist_m": distance_m,
+                "score": score,
+                "fuzzy": similarity,
+                "score_components": {
+                    "name_similarity": round(similarity, 4),
+                    "category_match": None,
+                    "brand_match": None,
+                    "proximity": round(proximity, 4),
+                    "proximity_scale_m": round(proximity_scale, 1),
+                    "distance_m": round(distance_m, 1),
+                    "combined_score": round(score, 4),
+                },
+                "source": "memory",
+                "elem": {"tags": {"name": alias["alias_raw"]}},
+                "road_point": None,
+                "road_ways": [],
+            })
 
-        # Prefer candidates within 500 m first when GPS is accurate; expand to 1 km (radius) if none match
-        if lat is not None and (not acc or acc <= 100):
-            within_500 = [x for x in scored if x.get("dist_m", 0.0) <= 500.0]
-            if within_500:
-                scored = within_500
-
-        scored.sort(key=lambda x: (x["score"], -x.get("dist_m", 0.0)), reverse=True)
-        top = scored[:5]
+        # Keep one representative of the same OSM object even when overlapping map queries return it twice.
+        deduped: dict[tuple[str, float, float], dict[str, Any]] = {}
+        for candidate in scored:
+            key = (
+                _normalise_name(candidate["name"]),
+                round(candidate["lat"], 6),
+                round(candidate["lng"], 6),
+            )
+            current = deduped.get(key)
+            if current is None or candidate["score"] > current["score"]:
+                deduped[key] = candidate
+        scored = sorted(
+            deduped.values(),
+            key=lambda candidate: (candidate["score"], -candidate.get("dist_m", 0.0)),
+            reverse=True,
+        )
 
         if trace is not None:
+            source_names = sorted({candidate["source"] for candidate in scored})
+            trace.append({
+                "step": "candidate_source",
+                "ms": 0.0,
+                "detail": f"{', '.join(source_names) if source_names else 'none'} served {len(scored)} candidate(s)",
+                "data": {
+                    "landmark": spoken_text,
+                    "sources": source_names,
+                    "candidate_count": len(scored),
+                    "fixture_notice": bool(use_fixture),
+                    "demo_mode": bool(use_fixture),
+                },
+            })
             trace.append({
                 "step": "candidate_ranking",
                 "ms": 0.0,
-                "detail": f"{len(scored)} candidate(s) scored for {query}",
+                "detail": f"{len(scored)} candidate(s) scored for {spoken_text}",
                 "data": {
-                    "query": query,
+                    "query": name_query,
                     "category": category,
+                    "radius_m": used_radius,
                     "candidates": [
                         {
-                            "name": c["name"],
-                            "lat": c["lat"],
-                            "lng": c["lng"],
-                            "source": c["source"],
-                            "score": round(c["score"], 4),
-                            "score_components": c.get("score_components", {}),
+                            "name": candidate["name"],
+                            "lat": candidate["lat"],
+                            "lng": candidate["lng"],
+                            "source": candidate["source"],
+                            "score": round(candidate["score"], 4),
+                            "score_components": candidate["score_components"],
                         }
-                        for c in scored
+                        for candidate in scored
                     ],
                 },
             })
 
-        # Check disambiguation: top 2 within 0.08 score and > 100 m apart
-        if len(top) >= 2 and abs(top[0]["score"] - top[1]["score"]) < 0.08:
-            dist_apart = haversine(top[0]["lat"], top[0]["lng"], top[1]["lat"], top[1]["lng"])
-            if dist_apart > 100.0:
+        if len(scored) >= 2 and abs(scored[0]["score"] - scored[1]["score"]) < 0.08:
+            apart_m = haversine(scored[0]["lat"], scored[0]["lng"], scored[1]["lat"], scored[1]["lng"])
+            if apart_m > 100.0:
                 if trace is not None:
                     trace.append({
                         "step": "chosen_candidate",
                         "ms": 0.0,
-                        "detail": "asking customer to disambiguate",
-                        "data": {"candidates": [top[0], top[1]], "distance_apart_m": round(dist_apart, 1)},
+                        "detail": "customer disambiguation required",
+                        "data": {
+                            "options": [
+                                {key: value for key, value in candidate.items() if key not in ("elem", "road_ways", "road_point")}
+                                for candidate in scored[:2]
+                            ],
+                            "distance_apart_m": round(apart_m, 1),
+                        },
                     })
-                return _disambiguation_response(lm, top[:2], road_ways, lang)
+                source_summary = _source_summary(sources_seen, scored)
+                response = _disambiguation_response(
+                    lm, scored[:2], scored[0].get("road_ways", selected_road_ways), lang, location,
+                )
+                response["overpass_source"] = source_summary
+                response["candidate_sources"] = sorted({c["source"] for c in scored})
+                response["using_demo_data"] = bool(use_fixture)
+                return response
 
-        best = top[0] if top else None
+        best = scored[0] if scored else None
         if trace is not None:
             trace.append({
                 "step": "chosen_candidate",
                 "ms": 0.0,
                 "detail": best["name"] if best else "none",
                 "data": {
-                    "landmark": query,
+                    "landmark": spoken_text,
                     "chosen": {
                         "name": best["name"],
                         "lat": best["lat"],
                         "lng": best["lng"],
                         "score": round(best["score"], 4),
-                        "score_components": best.get("score_components", {}),
+                        "source": best["source"],
+                        "score_components": best["score_components"],
                     } if best else None,
                 },
             })
         matched_landmarks.append({
             "landmark": lm,
             "best": best,
-            "top": top[:3],
+            "top": scored[:3],
             "considered": scored,
+            "road_ways": selected_road_ways,
         })
 
-    # Generate hypothesis lists per matched landmark (at most 3 landmarks → ≤ 8 combos)
+    matched = [item for item in matched_landmarks if item.get("best")]
+    candidate_sources = sorted({
+        candidate["source"]
+        for item in matched_landmarks
+        for candidate in item.get("considered", [])
+    })
+    source_summary = _source_summary(sources_seen, [
+        candidate
+        for item in matched_landmarks
+        for candidate in item.get("considered", [])
+    ])
+
+    if not matched:
+        if lat is not None and acc <= 30:
+            pin_lat, pin_lng = location
+            try:
+                digipin = format_digipin(encode_digipin(pin_lat, pin_lng))
+            except Exception:
+                digipin = "N/A"
+            if trace is not None:
+                trace.append({
+                    "step": "final_pin",
+                    "ms": 0.0,
+                    "detail": f"teach: {pin_lat:.6f}, {pin_lng:.6f}",
+                    "data": {"pin": {"lat": pin_lat, "lng": pin_lng, "radius_m": int(acc)}, "digipin": digipin},
+                })
+            return {
+                "status": "teach",
+                "pin": {"lat": pin_lat, "lng": pin_lng, "radius_m": int(acc)},
+                "digipin": digipin,
+                "confidence": 0.0,
+                "parsed": parsed,
+                "candidates": [],
+                "constraints": [],
+                "chosen_candidate": None,
+                "relation_phrase": "",
+                "readback": {"text": build_readback([], lang), "lang": lang, "roman": build_readback_roman([], lang)},
+                "overpass_source": source_summary,
+                "candidate_sources": candidate_sources,
+                "using_demo_data": bool(use_fixture),
+            }
+        result = _no_match_response(lang, reason="no_match")
+        result["overpass_source"] = source_summary
+        result["candidate_sources"] = candidate_sources
+        result["using_demo_data"] = bool(use_fixture)
+        if trace is not None:
+            trace.append({"step": "final_pin", "ms": 0.0, "detail": "no matching place"})
+        return result
+
+    # Generate road-relative hypotheses from the selected building edge or entrance.
     lm_hypos: list[list[dict]] = []
-    for ml in matched_landmarks[:3]:
-        best = ml["best"]
-        lm = ml["landmark"]
-        if best is None:
-            continue
-        blat, blng = best["lat"], best["lng"]
-        road_pt, _ = nearest_road_from_ways(blat, blng, road_ways)
-        hypos = constraint_hypotheses(blat, blng, road_pt, lm["relation"])
-        for h in hypos:
-            h["match_score"] = best["score"]
-            h["landmark_name"] = best["name"]
+    for item in matched[:3]:
+        best = item["best"]
+        landmark = item["landmark"]
+        road_point = best.get("road_point")
+        hypos = constraint_hypotheses(best["lat"], best["lng"], road_point, landmark["relation"])
+        for hypothesis in hypos:
+            hypothesis["match_score"] = best["score"]
+            hypothesis["landmark_name"] = best["name"]
         lm_hypos.append(hypos)
 
-    if not lm_hypos and (lat is None or lng is None):
-        return _no_match_response(lang, reason="no_match")
-
-    # Solve best combination across hypotheses
     best_pin: Optional[tuple[float, float]] = None
     best_residual = float("inf")
     best_combo: tuple[dict, ...] = ()
+    gps_weight = 1.0 / max(acc, 10.0) ** 2 if location else 0.0
+    for combo in product(*lm_hypos):
+        constraint_points = [(h["lat"], h["lng"]) for h in combo]
+        weights = [h["match_score"] / (h["sigma"] ** 2) for h in combo]
+        points = constraint_points + [location]
+        all_weights = weights + [gps_weight]
+        candidate_pin = weighted_mean_point(points, all_weights)
+        residual = compute_residual(candidate_pin, points, all_weights)
+        if residual < best_residual:
+            best_residual = residual
+            best_pin = candidate_pin
+            best_combo = combo
 
-    if lm_hypos:
-        gps_weight = (1.0 / max(acc, 10.0) ** 2) if (lat is not None and lng is not None) else 0.0
-        for combo in product(*lm_hypos):
-            pts = [(h["lat"], h["lng"]) for h in combo]
-            wts = [h["match_score"] / (h["sigma"] ** 2) for h in combo]
-            if lat is not None and lng is not None and gps_weight > 0:
-                pts_with_gps = pts + [(lat, lng)]
-                wts_with_gps = wts + [gps_weight]
-            else:
-                pts_with_gps = pts
-                wts_with_gps = wts
+    if best_pin is None:
+        result = _no_match_response(lang, reason="no_match")
+        result["overpass_source"] = source_summary
+        return result
 
-            candidate_pin = weighted_mean_point(pts_with_gps, wts_with_gps)
-            res = compute_residual(candidate_pin, pts_with_gps, wts_with_gps)
-            if res < best_residual:
-                best_residual = res
-                best_pin = candidate_pin
-                best_combo = combo
-    else:
-        # No landmark matched, GPS exists
-        best_pin = (lat, lng)
-        best_residual = float(acc ** 2)
-
-    pin_lat, pin_lng = best_pin  # type: ignore[misc]
-    n_lm = len(lm_hypos)
-    mean_match = (
-        sum(ml["best"]["score"] for ml in matched_landmarks if ml["best"]) / n_lm
-    ) if n_lm else 0.0
-    gps_agreement = (
-        1.0 - min(1.0, haversine(lat, lng, pin_lat, pin_lng) / 200.0)
-        if (lat is not None and lng is not None)
-        else 0.5
-    )
-
+    pin_lat, pin_lng = best_pin
+    mean_match = sum(item["best"]["score"] for item in matched) / len(matched)
+    gps_agreement = 1.0 - min(1.0, haversine(lat, lng, pin_lat, pin_lng) / 200.0)
     confidence = (
         0.5 * mean_match
         + 0.25 * (1.0 - min(1.0, math.sqrt(best_residual) / 100.0))
-        + 0.15 * min(1.0, n_lm / 2.0)
+        + 0.15 * min(1.0, len(matched) / 2.0)
         + 0.10 * gps_agreement
-    ) if n_lm else 0.0
+    )
     confidence = round(min(1.0, max(0.0, confidence)), 3)
-
     radius_m = max(10, min(60, int(math.sqrt(best_residual)) if best_residual > 0 else 20))
 
-    # DIGIPIN
     try:
-        digipin_raw = encode_digipin(pin_lat, pin_lng)
-        digipin = format_digipin(digipin_raw)
+        digipin = format_digipin(encode_digipin(pin_lat, pin_lng))
     except Exception as exc:
         logger.warning("DIGIPIN encode failed: %s", exc)
         digipin = "N/A"
 
-    # Read-back
-    readback_text = build_readback(matched_landmarks, lang)
-    readback_roman = build_readback_roman(matched_landmarks, lang)
-
+    readback_text = build_readback(matched, lang)
+    readback_roman = build_readback_roman(matched, lang)
+    chosen_ids = {id(item["best"]) for item in matched}
     candidates_out = []
-    for ml in matched_landmarks:
-        for c in ml.get("considered", ml["top"]):
+    for item in matched_landmarks:
+        for candidate in item.get("considered", []):
             candidates_out.append({
-                "name": c["name"],
-                "lat": c["lat"],
-                "lng": c["lng"],
-                "score": round(c["score"], 3),
-                "source": c["source"],
-                "distance_m": round(c.get("dist_m", 0.0), 1),
-                "score_components": c.get("score_components", {}),
-                "chosen": c is ml.get("best"),
+                "name": candidate["name"],
+                "lat": candidate["lat"],
+                "lng": candidate["lng"],
+                "score": round(candidate["score"], 4),
+                "source": candidate["source"],
+                "distance_m": round(candidate.get("dist_m", 0.0), 1),
+                "score_components": candidate["score_components"],
+                "chosen": id(candidate) in chosen_ids,
             })
 
     constraints_out = [
@@ -589,30 +746,14 @@ async def resolve_location(
         }
         for h in best_combo
     ]
-
-    threshold = 0.4 if whisper else 0.5
-    if n_lm == 0:
-        if lat is not None and acc <= 30:
-            status = "teach"
-            pin_lat, pin_lng = lat, lng
-            try:
-                digipin = format_digipin(encode_digipin(pin_lat, pin_lng))
-            except Exception:
-                digipin = "N/A"
-            radius_m = int(acc)
-        else:
-            return _no_match_response(lang, reason="no_match")
-    else:
-        status = "ok" if confidence >= threshold else "low_confidence"
-
-    chosen_candidate = next(
-        (ml["best"] for ml in matched_landmarks if ml.get("best")),
-        None,
-    )
     relation_phrase = ", ".join(
-        f"{ml['landmark']['text']} {ml['landmark']['relation']}"
-        for ml in matched_landmarks if ml.get("best")
+        f"{item['best']['name']} {item['landmark']['relation']}"
+        for item in matched
     )
+    chosen_candidate = matched[0]["best"]
+    status = "ok" if confidence >= 0.8 else "low_confidence"
+    fixture_notice = bool(use_fixture)
+
     if trace is not None:
         trace.append({
             "step": "final_pin",
@@ -627,7 +768,8 @@ async def resolve_location(
                     "lat": chosen_candidate["lat"],
                     "lng": chosen_candidate["lng"],
                     "score": round(chosen_candidate["score"], 4),
-                } if chosen_candidate else None,
+                    "source": chosen_candidate["source"],
+                },
                 "relation_phrase": relation_phrase,
             },
         })
@@ -640,17 +782,32 @@ async def resolve_location(
         "parsed": parsed,
         "candidates": candidates_out,
         "constraints": constraints_out,
-        "chosen_candidate": ({
+        "chosen_candidate": {
             "name": chosen_candidate["name"],
             "lat": chosen_candidate["lat"],
             "lng": chosen_candidate["lng"],
             "score": round(chosen_candidate["score"], 4),
             "source": chosen_candidate["source"],
-        } if chosen_candidate else None),
+        },
         "relation_phrase": relation_phrase,
         "readback": {"text": readback_text, "lang": lang, "roman": readback_roman},
-        "overpass_source": overpass_source,
+        "overpass_source": source_summary,
+        "candidate_sources": candidate_sources,
+        "using_demo_data": fixture_notice,
     }
+
+
+def _source_summary(sources_seen: list[str], candidates: list[dict[str, Any]]) -> str:
+    """Report the source that actually served matching candidates."""
+    candidate_sources = {str(candidate.get("source")) for candidate in candidates}
+    for source in ("live", "cached", "photon", "nominatim", "fixture", "memory"):
+        if source in candidate_sources:
+            return source
+    for source in ("live", "cached", "fixture", "photon", "nominatim", "unavailable"):
+        if source in sources_seen:
+            return source
+    return "none"
+
 
 
 def _no_match_response(lang: str, reason: str = "no_match") -> dict:
@@ -678,17 +835,20 @@ def _disambiguation_response(
     top2: list[dict],
     road_ways: list[dict],
     lang: str,
+    gps: tuple[float, float],
 ) -> dict:
     lbl1 = _road_label(top2[0].get("elem", {}), (top2[0]["lat"], top2[0]["lng"]), road_ways)
     lbl2 = _road_label(top2[1].get("elem", {}), (top2[1]["lat"], top2[1]["lng"]), road_ways)
-    name = lm["text"]
+    name = top2[0]["name"]
+    d1 = int(round(top2[0].get("dist_m", haversine(gps[0], gps[1], top2[0]["lat"], top2[0]["lng"]))))
+    d2 = int(round(top2[1].get("dist_m", haversine(gps[0], gps[1], top2[1]["lat"], top2[1]["lng"]))))
 
     q_text = {
-        "hi": f"दो {name} मिले। {lbl1} वाले या {lbl2} वाले?",
-        "en": f"Found two {name}. Near {lbl1} or {lbl2}?",
-        "mr": f"दोन {name} सापडले. {lbl1} की {lbl2}?",
-        "ta": f"இரண்டு {name} கிடைத்தன. {lbl1} அல்லது {lbl2}?",
-    }.get(lang, f"Found two {name}. {lbl1} or {lbl2}?")
+        "hi": f"दो नज़दीकी जगहें मिलीं: {lbl1} पर {name}, {d1} मीटर; या {lbl2} पर, {d2} मीटर?",
+        "en": f"Two nearby matches: {name} on {lbl1}, {d1} metres away, or on {lbl2}, {d2} metres away?",
+        "mr": f"दोन जवळची ठिकाणे: {lbl1} वरील {name}, {d1} मीटर; की {lbl2} वरील, {d2} मीटर?",
+        "ta": f"அருகில் இரண்டு இடங்கள்: {lbl1} சாலையில் {name}, {d1} மீட்டர்; அல்லது {lbl2} சாலையில், {d2} மீட்டர்?",
+    }.get(lang, f"Two nearby matches: {name} on {lbl1}, {d1} metres away, or on {lbl2}, {d2} metres away?")
 
     return {
         "status": "ambiguous",
@@ -703,6 +863,8 @@ def _disambiguation_response(
                 "lng": c["lng"],
                 "score": round(c["score"], 3),
                 "source": c["source"],
+                "distance_m": round(c.get("dist_m", 0.0), 1),
+                "score_components": c.get("score_components", {}),
             }
             for c in top2
         ],
@@ -711,8 +873,8 @@ def _disambiguation_response(
         "question": {
             "text": q_text,
             "options": [
-                {"label": f"1. {top2[0]['name']} ({lbl1})", "lat": top2[0]["lat"], "lng": top2[0]["lng"]},
-                {"label": f"2. {top2[1]['name']} ({lbl2})", "lat": top2[1]["lat"], "lng": top2[1]["lng"]},
+                {"label": f"1. {top2[0]['name']} — {lbl1} · {d1} m", "lat": top2[0]["lat"], "lng": top2[0]["lng"]},
+                {"label": f"2. {top2[1]['name']} — {lbl2} · {d2} m", "lat": top2[1]["lat"], "lng": top2[1]["lng"]},
             ],
         },
         "overpass_source": top2[0].get("source", "live"),

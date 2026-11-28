@@ -33,7 +33,7 @@ class Settings(BaseSettings):
 
     # Map services
     nominatim_email: str = "patabolo@example.com"
-    overpass_urls: str = "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter"
+    overpass_urls: str = "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter"
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     osrm_url: str = "https://router.project-osrm.org"
     tile_url: str = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

@@ -20,17 +20,20 @@ from pydantic import BaseModel
 _LEXICON_PATH = Path(__file__).parent / "lexicon.json"
 with _LEXICON_PATH.open(encoding="utf-8") as _f:
     LEXICON: dict = json.load(_f)
+CATEGORY_LEXICON: dict[str, dict] = LEXICON.get("categories", {})
 
 # ── Filler words to strip ────────────────────────────────────────────────────
 _FILLERS = [
-    r"\bmain\b", r"\bmein\b(?=\s*$)", r"\bhoon\b", r"\bhu\b", r"\byahan\b",
-    r"\bkhada\b", r"\bkhadi\b", r"\bhai\b", r"\bhain\b",
-    r"\bi'm\b", r"\bi am\b", r"\bwe are\b", r"\bhere\b",
-    r"\bmee\b", r"\bmi\b", r"\baahe\b", r"\bahe\b", r"\baahein\b",
-    r"\bnaan\b", r"\birukken\b", r"\birukkaen\b", r"\birukiren\b",
-    r"\bमैं\b", r"\bहूँ\b", r"\bहूं\b", r"\bयहाँ\b", r"\bयहां\b", r"\bहैं\b", r"\bहै\b",
-    r"\bमी\b", r"\bआहे\b",
-    r"\bநான்\b", r"\bஇருக்கேன்\b", r"\bஇருக்கிறேன்\b",
+    r"\bmain\b", r"\bmai\b", r"\bhoon\b", r"\bhun\b", r"\bhu\b", r"\byahan\b", r"\byahaan\b",
+    r"\babhi\b", r"\bkhada\b", r"\bkhadi\b", r"\bhai\b", r"\bhain\b", r"\bho\b",
+    r"\bi['’]?m\s+at\b", r"\bi['’]?m\b", r"\bi am\b", r"\bwe are\b", r"\bhere\b",
+    r"\bmee\b", r"\bmi\b", r"\bme\b", r"\baahe\b", r"\bahe\b", r"\baahet\b", r"\baahes\b",
+    r"\bithe\b", r"\bubha\b", r"\bubhi\b",
+    r"\bnaan\b", r"\bnan\b", r"\birukken\b", r"\birukkaen\b", r"\birukiren\b", r"\birukkiren\b",
+    r"\binga\b", r"\binge\b",
+    r"(?<!\w)मैं(?!\w)", r"(?<!\w)हूँ(?!\w)", r"(?<!\w)हूं(?!\w)", r"(?<!\w)हुं(?!\w)", r"(?<!\w)यहाँ(?!\w)", r"(?<!\w)यहां(?!\w)", r"(?<!\w)अभी(?!\w)", r"(?<!\w)हैं(?!\w)", r"(?<!\w)है(?!\w)",
+    r"(?<!\w)मी(?!\w)", r"(?<!\w)आहे(?!\w)", r"(?<!\w)आहेत(?!\w)", r"(?<!\w)इथे(?!\w)", r"(?<!\w)उभा(?!\w)", r"(?<!\w)उभी(?!\w)",
+    r"(?<!\w)நான்(?!\w)", r"(?<!\w)இருக்கேன்(?!\w)", r"(?<!\w)இருக்கிறேன்(?!\w)", r"(?<!\w)இருக்கின்றேன்(?!\w)", r"(?<!\w)இங்கே(?!\w)", r"(?<!\w)இங்க(?!\w)",
     r"\bat\b",
 ]
 _FILLER_RE = re.compile("|".join(_FILLERS), re.IGNORECASE | re.UNICODE)
@@ -41,42 +44,8 @@ _NON_AREA_WORDS = {
     "front", "back", "side", "bazaar", "market", "बगल", "गली", "पास", "अंदर",
 }
 
-# ── Category keywords ────────────────────────────────────────────────────────
-_CATEGORY_KEYWORDS: list[tuple[str, list[str]]] = [
-    ("place_of_worship", [
-        "mandir", "mandira", "temple", "kovil", "koil", "masjid", "mosque",
-        "church", "gurudwara", "dargah", "मंदिर", "मंदिरा", "मस्जिद", "गुरुद्वारा",
-        "கோவில்", "மசூதி",
-    ]),
-    ("school", [
-        "school", "vidyalaya", "शाळा", "शाळे", "शाला", "स्कूल", "பள்ளி",
-    ]),
-    ("hospital", [
-        "hospital", "dawakhana", "clinic", "nursing home", "अस्पताल",
-        "दवाखाना", "हॉस्पिटल", "மருத்துவமனை", "ஆஸ்பத்திரி",
-    ]),
-    ("fuel_station", [
-        "petrol pump", "petrol station", "fuel station", "pump",
-        "पेट्रोल पंप", "பெட்ரோல்",
-    ]),
-    ("bank", ["bank", "atm", "बैंक", "बँक", "வங்கி"]),
-    ("bus_stop", [
-        "bus stand", "bus stop", "railway station", "metro station", "station",
-        "bus adda", "बस स्टैंड", "बस स्टॉप", "स्टेशन", "பஸ் ஸ்டாண்ட்",
-    ]),
-    ("intersection", [
-        "chowk", "circle", "naka", "tiraha", "chauraha", "चौक", "नाका",
-    ]),
-    ("bakery", ["bakery", "bakers", "बेकरी"]),
-    ("sweets", ["sweets", "mithai", "मिठाई"]),
-    ("pharmacy", ["medical", "pharmacy", "chemist", "dawai", "दवाई", "मेडिकल"]),
-    ("tea_shop", ["chai", "tea stall", "चाय"]),
-    ("grocery", ["kirana", "grocery", "general store", "किराना"]),
-    ("paan_shop", ["paan", "pan shop", "पान"]),
-]
-
 # ── Colour/size hints ────────────────────────────────────────────────────────
-# Note: avoid stripping "hari" because Hari is a common proper name (e.g. Hari Sweets).
+# Keep colour parsing separate from filler removal because descriptors can be part of names.
 _COLOUR_WORDS = {
     "neela": "blue", "neele": "blue", "neeli": "blue", "blue": "blue",
     "नीला": "blue", "नीले": "blue", "नीली": "blue",
@@ -112,6 +81,7 @@ class ParsedLandmark(BaseModel):
     text: str
     relation: str
     category: Optional[str] = None
+    name_query: Optional[str] = None
     hints: dict = {}
     extras: dict = {}
 
@@ -126,18 +96,39 @@ def _normalise(text: str) -> str:
 
 
 def _infer_category(text: str) -> Optional[str]:
-    tl = text.lower()
-    for category, keywords in _CATEGORY_KEYWORDS:
-        for kw in keywords:
-            if kw.lower() in tl:
-                return category
-    return None
+    tl = unicodedata.normalize("NFKC", text).lower()
+    matches: list[tuple[int, str]] = []
+    # Prefer the most specific keyword actually spoken. This lets "metro station"
+    # beat the generic "station" alias and "bank" beat a trailing "ATM" suffix.
+    for category, config in CATEGORY_LEXICON.items():
+        for kw in config.get("keywords", []):
+            pattern = r"(?<!\w)" + re.escape(kw.lower()) + r"(?!\w)"
+            if re.search(pattern, tl, flags=re.UNICODE):
+                matches.append((len(kw), category))
+    return max(matches, default=(0, None))[1]
 
 
 def _strip_word(text: str, word: str) -> str:
     """Strip whole word (ASCII or Unicode) safely."""
     pattern = r"(?<!\w)" + re.escape(word) + r"(?!\w)"
     return re.sub(pattern, " ", text, flags=re.IGNORECASE | re.UNICODE)
+
+
+def _name_query_without_categories(text: str) -> str:
+    """Remove generic OSM category words while preserving a spoken proper name."""
+    keywords = sorted(
+        {
+            str(keyword)
+            for config in CATEGORY_LEXICON.values()
+            for keyword in config.get("keywords", [])
+        },
+        key=len,
+        reverse=True,
+    )
+    cleaned = text
+    for keyword in keywords:
+        cleaned = _strip_word(cleaned, keyword)
+    return re.sub(r"\s+", " ", cleaned).strip(" ,.-")
 
 
 def _extract_hints(text: str) -> tuple[dict, str]:
@@ -233,7 +224,7 @@ def _split_by_comma_and_conjunctions(text: str) -> list[str]:
 
 def _clean_landmark_text(text: str) -> str:
     """Clean leading/trailing connectors without harming the core landmark name."""
-    text = re.sub(r"^(?:in|at|on|near|of|the)\s+", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"^(?:in|at|on|near|of|the|a|an)\s+", "", text, flags=re.IGNORECASE)
     text = re.sub(r"\s+(?:ke|ki|ka|wali|wale|gali|mein|के|की|का|च्या|चा|ची)$", "", text, flags=re.IGNORECASE | re.UNICODE)
     # Remove Marathi genitive suffix if trailing directly (e.g. शाळेच्या -> शाळे)
     text = re.sub(r"च्या$", "", text)
@@ -247,7 +238,7 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
     """
     norm = _normalise(transcript)
 
-    # Extract area hints (e.g. "Andheri mein") — avoid matching spatial markers like "bagal mein"
+    # Extract area hints without treating spatial markers such as "bagal mein" as places.
     area_hint = None
     for m in re.finditer(r"(\w+)\s+mein\b", norm, re.IGNORECASE | re.UNICODE):
         candidate_area = m.group(1).lower()
@@ -285,6 +276,13 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
             extras_lm, lm_text = _extract_extras(lm_text)
             extras_rem, remainder = _extract_extras(remainder)
             extras = {**extras_lm, **extras_rem}
+            if area_hint:
+                lm_text = re.sub(
+                    r"^" + re.escape(area_hint) + r"\s+(?:mein|in)\s+",
+                    "",
+                    lm_text,
+                    flags=re.IGNORECASE | re.UNICODE,
+                ).strip()
             if area_hint and lm_text.lower() != area_hint.lower():
                 extras["area_hint"] = area_hint
 
@@ -302,6 +300,7 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
                 text=cleaned,
                 relation=relation,
                 category=category,
+                name_query=_name_query_without_categories(cleaned) or None,
                 hints=hints,
                 extras=extras,
             )
@@ -330,6 +329,7 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
                 text=seg_clean,
                 relation="near",
                 category=category,
+                name_query=_name_query_without_categories(seg_clean) or None,
                 hints=hints,
                 extras=extras,
             ).model_dump())

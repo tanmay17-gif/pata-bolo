@@ -52,6 +52,92 @@
     "inside": ["உள்ளே", "உள்ளிருந்து"],
     "after": ["கடந்து", "தாண்டி"]
   },
+  "categories": {
+    "place_of_worship": {
+      "keywords": ["mandir", "mandira", "temple", "kovil", "koil", "masjid", "mosque", "church", "gurudwara", "gurdwara", "dargah", "मंदिर", "मस्जिद", "गुरुद्वारा", "கோவில்", "கோவிலுக்கு", "கோவிலின்", "மசூதி", "கோயில்", "கோயிலுக்கு"],
+      "osm_tags": [{"amenity": "place_of_worship"}]
+    },
+    "school": {
+      "keywords": ["school", "vidyalaya", "शाळा", "शाळे", "शाला", "स्कूल", "பள்ளி"],
+      "osm_tags": [{"amenity": "school"}, {"amenity": "college"}]
+    },
+    "hospital": {
+      "keywords": ["hospital", "dawakhana", "clinic", "nursing home", "अस्पताल", "दवाखाना", "हॉस्पिटल", "மருத்துவமனை", "ஆஸ்பத்திரி"],
+      "osm_tags": [{"amenity": "hospital"}, {"amenity": "clinic"}, {"healthcare": "hospital"}, {"healthcare": "clinic"}]
+    },
+    "fuel_station": {
+      "keywords": ["petrol pump", "petrol station", "fuel station", "fuel", "pump", "पेट्रोल पंप", "பெட்ரோல்"],
+      "osm_tags": [{"amenity": "fuel"}]
+    },
+    "bank": {
+      "keywords": ["bank", "banks", "बैंक", "बँक", "வங்கி"],
+      "osm_tags": [{"amenity": "bank"}, {"amenity": "atm"}]
+    },
+    "atm": {
+      "keywords": ["atm", "cash machine", "cashpoint", "एटीएम", "ஏடிஎம்"],
+      "osm_tags": [{"amenity": "atm"}]
+    },
+    "court": {
+      "keywords": ["court", "courthouse", "न्यायालय", "நீதிமன்றம்"],
+      "osm_tags": [{"amenity": "courthouse"}]
+    },
+    "bus_stop": {
+      "keywords": ["bus stand", "bus stop", "bus station", "bus adda", "metro station", "station", "स्टेशन", "நிலையம்", "बस स्टैंड", "बस स्टॉप", "பஸ் ஸ்டாண்ட்"],
+      "osm_tags": [{"highway": "bus_stop"}, {"amenity": "bus_station"}, {"public_transport": "platform"}]
+    },
+    "station": {
+      "keywords": ["railway station", "रेलवे स्टेशन", "ரயில் நிலையம்"],
+      "osm_tags": [{"railway": "station"}, {"station": "subway"}, {"public_transport": "station"}]
+    },
+    "intersection": {
+      "keywords": ["chowk", "circle", "naka", "tiraha", "chauraha", "चौक", "नाका", "சந்திப்பு"],
+      "osm_tags": [{"highway": "traffic_signals"}, {"highway": "turning_circle"}, {"junction": "roundabout"}]
+    },
+    "bakery": {
+      "keywords": ["bakery", "bakers", "बेकरी"],
+      "osm_tags": [{"shop": "bakery"}]
+    },
+    "sweets": {
+      "keywords": ["sweets", "sweet shop", "mithai", "मिठाई", "ஸ்வீட்ஸ்"],
+      "osm_tags": [{"shop": "confectionery"}, {"cuisine": "sweets"}]
+    },
+    "pharmacy": {
+      "keywords": ["medical", "pharmacy", "chemist", "drugstore", "dawai", "दवाई", "मेडिकल", "மருந்தகம்"],
+      "osm_tags": [{"amenity": "pharmacy"}, {"shop": "chemist"}]
+    },
+    "tea_shop": {
+      "keywords": ["chai", "tea shop", "tea stall", "cafe", "चाय", "தேநீர்"],
+      "osm_tags": [{"amenity": "cafe"}, {"shop": "tea"}]
+    },
+    "grocery": {
+      "keywords": ["kirana", "grocery", "general store", "convenience store", "किराना"],
+      "osm_tags": [{"shop": "convenience"}, {"shop": "supermarket"}]
+    },
+    "paan_shop": {
+      "keywords": ["paan", "pan shop", "पान"],
+      "osm_tags": [{"shop": "tobacco"}, {"shop": "kiosk"}]
+    },
+    "police": {
+      "keywords": ["police station", "police", "थाना", "காவல் நிலையம்"],
+      "osm_tags": [{"amenity": "police"}]
+    },
+    "post_office": {
+      "keywords": ["post office", "डाकघर", "தபால் அலுவலகம்"],
+      "osm_tags": [{"amenity": "post_office"}]
+    },
+    "restaurant": {
+      "keywords": ["restaurant", "dhaba", "रेस्टोरेंट", "உணவகம்"],
+      "osm_tags": [{"amenity": "restaurant"}]
+    },
+    "hotel": {
+      "keywords": ["hotel", "lodge", "होटल", "விடுதி"],
+      "osm_tags": [{"tourism": "hotel"}, {"tourism": "guest_house"}]
+    },
+    "park": {
+      "keywords": ["park", "garden", "उद्यान", "பூங்கா"],
+      "osm_tags": [{"leisure": "park"}, {"leisure": "garden"}]
+    }
+  },
   "intents": {
     "hi": {
       "ASK_LOCATION": [

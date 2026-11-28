@@ -319,10 +319,25 @@ async def test_axis_bank_phrase_selects_nearest_customer_branch(monkeypatch):
         "tags": {"name": "Axis Bank", "amenity": "bank", "addr:street": "South Road"},
     }
 
-    async def fake_fetch_candidates(lat, lng, radius, use_fixture, trace=None):
+    async def fake_fetch_candidates(lat, lng, radius, name_query, category_tags, use_fixture=False, trace=None):
+        if trace is not None:
+            trace.append({
+                "step": "query",
+                "ms": 0.0,
+                "detail": "mocked live Overpass results",
+                "data": {
+                    "service": "overpass",
+                    "radius_m": radius,
+                    "filters": {"name_query": name_query, "category_tags": category_tags},
+                    "count_returned": 2,
+                    "cap_hit": False,
+                    "timeout": False,
+                    "source": "live",
+                },
+            })
         return [nearest_brand_only, farther_named_branch], "live"
 
-    monkeypatch.setattr("backend.app.resolver.fetch_candidates", fake_fetch_candidates)
+    monkeypatch.setattr("backend.app.resolver.fetch_landmark_candidates", fake_fetch_candidates)
     with patch(
         "backend.app.layer.get_guidance",
         new=AsyncMock(return_value={"steps": [{"text": "Location shared."}], "distance_m": 0}),
@@ -334,7 +349,6 @@ async def test_axis_bank_phrase_selects_nearest_customer_branch(monkeypatch):
             "main Axis Bank ke saamne hoon",
             "hi",
             gps=gps,
-            driver_pos={"lat": 12.001, "lng": 77.0, "acc": 15.0},
         )
 
     chosen = next(row["data"]["chosen"] for row in result["trace"] if row["step"] == "chosen_candidate")
@@ -342,3 +356,11 @@ async def test_axis_bank_phrase_selects_nearest_customer_branch(monkeypatch):
         "Nearest Axis branch was not selected. Diagnostic trace: "
         + json.dumps(result["trace"], ensure_ascii=False)
     )
+    intent_trace = next(row for row in result["trace"] if row["step"] == "intent")
+    assert intent_trace["data"]["context_override"] is True
+    assert intent_trace["data"]["entities"]["context_override"] == "driver_just_asked_location"
+    notify = next(action for action in result["actions"] if action["kind"] == "notify")
+    assert notify["payload"]["lat"] == pytest.approx(result["pin"]["lat"])
+    assert notify["payload"]["lng"] == pytest.approx(result["pin"]["lng"])
+    assert notify["payload"]["digipin"] == result["digipin"]
+    assert notify["payload"]["distance_m"] is None

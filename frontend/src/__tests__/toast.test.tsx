@@ -73,6 +73,7 @@ describe('Driver location toast & map sheet', () => {
         pin={{
           digipin: '4P3-JK7-9M2Q',
           confidence: 0.88,
+          confirmed: true,
           lat: 19.025321,
           lng: 72.857667,
           radius_m: 45,
@@ -140,7 +141,7 @@ describe('Driver location toast & map sheet', () => {
     );
 
     // Trigger customer utterance via example phrase button
-    const exBtn = screen.getByText(/Hari Sweets ke saamne/i);
+    const exBtn = screen.getByText(/Near a bank and behind a temple/i);
     await act(async () => {
       fireEvent.click(exBtn);
     });

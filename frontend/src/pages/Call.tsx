@@ -28,6 +28,7 @@ interface Bubble {
 interface PinResult {
   digipin: string;
   confidence: number;
+  confirmed: boolean;
   lat: number;
   lng: number;
   radius_m: number;
@@ -723,7 +724,7 @@ function CustomerFace({
     await onUtterance(t);
   };
 
-  const examplePhrase = 'Hari Sweets ke saamne hoon, neele mandir ke peeche';
+  const examplePhrase = 'Near a bank and behind a temple';
 
   return (
     <div className="call-face call-face-customer">
@@ -783,7 +784,16 @@ function CustomerFace({
 
       {/* pin result */}
       {state.pin && (
-        <PinResultCard pin={state.pin} dispatch={dispatch} copied={state.copied} customerLang={state.customerLang} />
+        <PinResultCard
+          pin={state.pin}
+          dispatch={dispatch}
+          copied={state.copied}
+          customerLang={state.customerLang}
+          onCorrect={() => {
+            dispatch({ type: 'SET_PIN', pin: null });
+            void onUtterance('Nahi, yeh sahi nahi hai');
+          }}
+        />
       )}
 
       {/* mic / TTS indicator */}
@@ -838,12 +848,13 @@ function CustomerFace({
 }
 
 function PinResultCard({
-  pin, dispatch, copied, customerLang,
+  pin, dispatch, copied, customerLang, onCorrect,
 }: {
   pin: PinResult;
   dispatch: React.Dispatch<Action>;
   copied: boolean;
   customerLang: Lang;
+  onCorrect: () => void;
 }) {
   const handleCopy = useCallback(async () => {
     await navigator.clipboard.writeText(pin.digipin).catch(() => {});
@@ -876,17 +887,21 @@ function PinResultCard({
         </button>
       </div>
       <ConfBar c={pin.confidence} />
-      <div className="call-pin-sent">Sent to driver</div>
+      <div className="call-pin-sent">
+        {pin.confirmed ? 'Sent to driver' : 'Confirm this location'}
+      </div>
       <div className="call-pin-actions">
-        <button className="call-text-link" onClick={() => dispatch({ type: 'SET_PIN', pin: null })}>
+        <button className="call-text-link" onClick={onCorrect}>
           Not right?
         </button>
-        <button className="call-text-link" onClick={handleDriverLink}>
-          <ExternalLink size={13} strokeWidth={1.75} style={{ marginRight: 4, verticalAlign: -2 }} />
-          Use a real second phone
-        </button>
+        {pin.confirmed && (
+          <button className="call-text-link" onClick={handleDriverLink}>
+            <ExternalLink size={13} strokeWidth={1.75} style={{ marginRight: 4, verticalAlign: -2 }} />
+            Use a real second phone
+          </button>
+        )}
       </div>
-      <p className="call-pin-privacy">Anyone with this link can see this location.</p>
+      {pin.confirmed && <p className="call-pin-privacy">Anyone with this link can see this location.</p>}
     </div>
   );
 }
@@ -1146,9 +1161,8 @@ export default function CallPage({
   const liveRegionRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [liveGps, setLiveGps] = useState<GPS | null>(null);
-  const lastPrefetchRef = useRef<{ lat: number; lng: number } | null>(null);
 
-  // Live GPS + immediate POI prefetch so voice resolution is instant (<10 ms)
+  // Keep the customer's live fix fresh; the resolver queries for each spoken landmark.
   useEffect(() => {
     if (!('geolocation' in navigator)) return;
     const onFix = (pos: GeolocationPosition) => {
@@ -1158,15 +1172,6 @@ export default function CallPage({
         acc: pos.coords.accuracy,
       };
       setLiveGps(fix);
-      const prev = lastPrefetchRef.current;
-      const movedFar =
-        !prev ||
-        Math.abs(prev.lat - fix.lat) > 0.0015 ||
-        Math.abs(prev.lng - fix.lng) > 0.0015;
-      if (movedFar) {
-        lastPrefetchRef.current = { lat: fix.lat, lng: fix.lng };
-        api.prefetch(fix).catch(() => {});
-      }
     };
     navigator.geolocation.getCurrentPosition(onFix, () => {}, {
       enableHighAccuracy: true,
@@ -1225,6 +1230,9 @@ export default function CallPage({
   }, [state.callId, state.customerLang, state.driverLang]);
 
   const applyResult = useCallback((res: CallUtteranceResponse, speaker: Face, text: string, speechLang: Lang) => {
+    if (speaker === 'customer' && res.intent === 'LOCATE_CUSTOMER') {
+      dispatch({ type: 'SET_PIN', pin: null });
+    }
     dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-${speaker}`, speaker, text, lang: speechLang, intent: res.intent } });
     dispatch({ type: 'SET_LAYER', status: 'heard', text: `Intent: ${res.intent}`, trace: res.trace });
 
@@ -1245,7 +1253,8 @@ export default function CallPage({
           type: 'SET_PIN',
           pin: {
             digipin: action.payload.digipin,
-            confidence: res.confidence ?? 0.7,
+            confidence: action.payload.confidence ?? res.confidence ?? 0.7,
+            confirmed: hasNotify || action.payload.confirmed === true,
             lat: resultPin.lat,
             lng: resultPin.lng,
             radius_m: resultPin.radius_m,
@@ -1253,8 +1262,8 @@ export default function CallPage({
             driverLang: state.driverLang,
             routeCoords: guide?.route_coords,
             driverPos: state.driverPos ?? undefined,
-            candidates: res.candidates ?? [],
-            constraints: res.constraints ?? [],
+            candidates: action.payload.candidates ?? res.candidates ?? [],
+            constraints: action.payload.constraints ?? res.constraints ?? [],
           },
         });
         dispatch({ type: 'SET_LAYER', status: 'delivered', text: `Pin placed: ${action.payload.digipin}`, trace: res.trace });
@@ -1270,6 +1279,23 @@ export default function CallPage({
         const p = action.payload || {};
         if (typeof p.lat !== 'number' || typeof p.lng !== 'number' ||
             typeof p.radius_m !== 'number' || typeof p.digipin !== 'string' || !p.digipin) continue;
+        dispatch({
+          type: 'SET_PIN',
+          pin: {
+            digipin: p.digipin,
+            confidence: p.confidence ?? res.confidence ?? 0.7,
+            confirmed: true,
+            lat: p.lat,
+            lng: p.lng,
+            radius_m: p.radius_m,
+            driverInstruction: p.body || action.text,
+            driverLang: state.driverLang,
+            routeCoords: p.guide?.route_coords,
+            driverPos: state.driverPos ?? undefined,
+            candidates: p.candidates ?? res.candidates ?? [],
+            constraints: p.constraints ?? res.constraints ?? [],
+          },
+        });
         // Flip to driver face first (respecting 1.2 s dwell), then show toast
         dispatch({ type: 'AUTO_FLIP', face: 'driver' });
         dispatch({
@@ -1301,6 +1327,24 @@ export default function CallPage({
         }
       } else if (action.kind === 'ask' && action.to === 'customer') {
         dispatch({ type: 'AUTO_FLIP', face: 'customer' });
+        const p = action.payload || {};
+        if (p.pin && typeof p.pin.lat === 'number' && typeof p.pin.lng === 'number' &&
+            typeof p.pin.radius_m === 'number' && typeof p.digipin === 'string') {
+          dispatch({
+            type: 'SET_PIN',
+            pin: {
+              digipin: p.digipin,
+              confidence: p.confidence ?? res.confidence ?? 0.0,
+              confirmed: false,
+              lat: p.pin.lat,
+              lng: p.pin.lng,
+              radius_m: p.pin.radius_m,
+              driverLang: state.driverLang,
+              candidates: p.candidates ?? res.candidates ?? [],
+              constraints: p.constraints ?? res.constraints ?? [],
+            },
+          });
+        }
         if (action.text) {
           dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-ask`, speaker: 'driver', text: action.text, lang: state.customerLang } });
           dispatch({ type: 'SET_SPEAKING', v: true });

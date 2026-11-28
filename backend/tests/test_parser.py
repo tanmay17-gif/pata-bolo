@@ -90,6 +90,20 @@ def test_category_inference():
     assert result[0]["category"] == "place_of_worship"
 
 
+def test_name_query_keeps_brand_while_category_is_structured():
+    result = parse_transcript("main Axis Bank ke saamne hoon", "hi")
+    assert result[0]["category"] == "bank"
+    assert result[0]["name_query"] == "axis"
+
+
+def test_area_hint_is_not_part_of_landmark_query():
+    result = parse_transcript("Andheri mein Metro station ke neeche", "hi")
+    assert result[0]["text"] == "metro station"
+    assert result[0]["category"] == "bus_stop"
+    assert result[0]["name_query"] is None
+    assert result[0]["extras"]["area_hint"] == "andheri"
+
+
 def test_marathi_near():
     result = parse_transcript("मंदिराजवळ आहे", "mr")
     assert len(result) >= 1

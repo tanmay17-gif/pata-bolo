@@ -25,7 +25,7 @@ Given a spoken address transcript, extract landmark references.
 Return ONLY a JSON array of objects with keys:
   text (string), relation (one of: front_or_opposite, opposite, behind, near, above, below, inside, after),
   category (string or null), hints (object), extras (object).
-Example: [{"text":"Hari Sweets","relation":"front_or_opposite","category":"sweets","hints":{},"extras":{}}]
+Example: [{"text":"pharmacy","relation":"near","category":"pharmacy","hints":{},"extras":{}}]
 If you cannot parse, return an empty array [].
 """
 
