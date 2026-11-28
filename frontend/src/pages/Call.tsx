@@ -346,6 +346,12 @@ function LayerStrip({
   const processing = status !== 'idle' && status !== 'delivered';
   const callT = TRANSLATIONS[driverLang ?? 'en'].call;
   const fixtureNotice = trace.some(row => row.data?.fixture_notice === true);
+  const slowSource = trace.some(row =>
+    row.step === 'deadline' ||
+    row.data?.timeout === true ||
+    Boolean(row.data?.error) ||
+    (typeof row.data?.http_status === 'number' && row.data.http_status >= 400)
+  );
 
   return (
     <div className="layer-strip" role="complementary" aria-label="Pata Bolo layer status">
@@ -382,6 +388,7 @@ function LayerStrip({
         <div className="layer-strip-meta">
           {demoRunning && <span className="call-badge">Scripted demo</span>}
           {fixtureNotice && <span className="trace-warning">Using demo data</span>}
+          {slowSource && <span className="trace-warning">Slow source</span>}
           <span className="layer-strip-text">
             {resolutionStage && resolutionStartedAt !== null
               ? 'Finding your location · ' + ((Date.now() - resolutionStartedAt) / 1000).toFixed(1) + ' s'
@@ -455,6 +462,11 @@ function LayerStrip({
                 </table>
               )}
               {fixtureNotice && <p className="trace-warning-sheet">Using demo data for this location result.</p>}
+              {slowSource && (
+                <p className="trace-warning-sheet">
+                  A map source was slow or unavailable. The trace shows its status and any fallback used.
+                </p>
+              )}
               {pin && (
                 <div className="trace-map-wrap">
                   <MapView

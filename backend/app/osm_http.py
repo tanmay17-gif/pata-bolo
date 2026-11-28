@@ -6,6 +6,7 @@ import logging
 import time
 import weakref
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -74,47 +75,91 @@ async def request(
     data: Any = None,
     timeout: float = 4.0,
     deadline: Optional[Deadline] = None,
+    trace: Optional[list[dict[str, Any]]] = None,
 ) -> httpx.Response:
     """Issue one OSM-family request with shared headers and service policy."""
-    await _throttle(service, deadline)
-    effective_timeout = min(timeout, 4.0)
-    if deadline is not None:
-        effective_timeout = deadline.timeout_for(effective_timeout)
-    request_params = dict(params or {})
-    if service == "nominatim":
-        email = settings.nominatim_email.strip() or settings.contact_email.strip()
-        if email:
-            request_params.setdefault("email", email)
+    started = time.perf_counter()
+    endpoint = urlsplit(url)
+    endpoint_label = f"{endpoint.scheme}://{endpoint.netloc}{endpoint.path}"
+    response: Optional[httpx.Response] = None
+    try:
+        await _throttle(service, deadline)
+        effective_timeout = min(timeout, 4.0)
+        if deadline is not None:
+            effective_timeout = deadline.timeout_for(effective_timeout)
+        request_params = dict(params or {})
+        if service == "nominatim":
+            email = settings.nominatim_email.strip() or settings.contact_email.strip()
+            if email:
+                request_params.setdefault("email", email)
 
-    async with httpx.AsyncClient(
-        timeout=effective_timeout,
-        headers=_headers(),
-        http2=False,
-    ) as client:
-        if method.upper() == "GET":
-            response = await asyncio.wait_for(
-                client.get(url, params=request_params or None),
-                timeout=effective_timeout,
-            )
-        elif method.upper() == "POST":
-            response = await asyncio.wait_for(
-                client.post(url, params=request_params or None, data=data),
-                timeout=effective_timeout,
-            )
-        else:
-            response = await asyncio.wait_for(
-                client.request(method, url, params=request_params or None, data=data),
-                timeout=effective_timeout,
-            )
+        async with httpx.AsyncClient(
+            timeout=effective_timeout,
+            headers=_headers(),
+            http2=False,
+        ) as client:
+            if method.upper() == "GET":
+                response = await asyncio.wait_for(
+                    client.get(url, params=request_params or None),
+                    timeout=effective_timeout,
+                )
+            elif method.upper() == "POST":
+                response = await asyncio.wait_for(
+                    client.post(url, params=request_params or None, data=data),
+                    timeout=effective_timeout,
+                )
+            else:
+                response = await asyncio.wait_for(
+                    client.request(method, url, params=request_params or None, data=data),
+                    timeout=effective_timeout,
+                )
 
-    if response.is_error:
-        body = " ".join(response.text.split())[:200] or "<empty response body>"
-        logger.warning(
-            "%s HTTP %s from %s: %s",
-            service,
-            response.status_code,
-            url,
-            body,
-        )
-        response.raise_for_status()
-    return response
+        body = " ".join(response.text.split())[:200] if response.is_error else ""
+        if response.is_error:
+            logger.warning(
+                "%s HTTP %s from %s: %s",
+                service,
+                response.status_code,
+                endpoint_label,
+                body or "<empty response body>",
+            )
+        if trace is not None and not response.is_error:
+            trace.append({
+                "step": "upstream_http",
+                "ms": round((time.perf_counter() - started) * 1000, 1),
+                "detail": f"{service} HTTP {response.status_code}",
+                "data": {
+                    "service": service,
+                    "method": method.upper(),
+                    "endpoint": endpoint_label,
+                    "http_status": response.status_code,
+                    "timeout": False,
+                    "error_body": body or None,
+                },
+            })
+        if response.is_error:
+            response.raise_for_status()
+        return response
+    except BaseException as exc:
+        if trace is not None and not isinstance(exc, asyncio.CancelledError):
+            error_response = getattr(exc, "response", None)
+            response_body = (
+                " ".join(error_response.text.split())[:200]
+                if error_response is not None and error_response.is_error
+                else ""
+            )
+            trace.append({
+                "step": "upstream_http",
+                "ms": round((time.perf_counter() - started) * 1000, 1),
+                "detail": f"{service} request failed: {type(exc).__name__}",
+                "data": {
+                    "service": service,
+                    "method": method.upper(),
+                    "endpoint": endpoint_label,
+                    "http_status": error_response.status_code if error_response is not None else None,
+                    "timeout": isinstance(exc, (httpx.TimeoutException, TimeoutError, asyncio.TimeoutError)),
+                    "error": type(exc).__name__,
+                    "error_body": response_body or None,
+                },
+            })
+        raise

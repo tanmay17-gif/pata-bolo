@@ -282,6 +282,7 @@ async def _guide_to_resolved_pin(
     customer_phrase: str,
     use_fixture: bool,
     deadline: Optional[Deadline] = None,
+    trace: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
     """Build route guidance from the driver's actual fix or provide a link-ready cue."""
     if state.driver_pos:
@@ -294,6 +295,7 @@ async def _guide_to_resolved_pin(
             customer_phrase=customer_phrase,
             use_fixture=use_fixture,
             deadline=deadline,
+            trace=trace,
         )
     cue = _LOCATION_LINK_READY.get(state.driver_lang, _LOCATION_LINK_READY["en"])
     return {
@@ -481,7 +483,7 @@ async def process_utterance(
         constraints_out = resolved.get("constraints", [])
         trace.append({
             "step": "candidates",
-            "ms": round(res_ms * 0.6, 1),
+            "ms": res_ms,
             "detail": f"{len(candidates_out)} match(es) ({resolved.get('overpass_source', 'live')})",
             "data": {
                 "source": resolved.get("overpass_source", "live"),
@@ -492,9 +494,16 @@ async def process_utterance(
             },
         })
         trace.append({
-            "step": "geometry",
-            "ms": round(res_ms * 0.4, 1),
-            "detail": f"radius {resolved['pin']['radius_m']} m" if resolved.get("pin") else resolved.get("status", "none"),
+            "step": "resolver_total",
+            "ms": res_ms,
+            "detail": f"{len(candidates_out)} candidate(s); {resolved.get('status', 'none')}",
+            "data": {
+                "source": resolved.get("overpass_source", "live"),
+                "sources": resolved.get("candidate_sources", []),
+                "count_returned": len(candidates_out),
+                "fixture_notice": resolved.get("using_demo_data", False),
+                "radius_m": resolved.get("pin", {}).get("radius_m") if resolved.get("pin") else None,
+            },
         })
 
         result_status = resolved.get("status", "no_match")
@@ -511,7 +520,7 @@ async def process_utterance(
 
         if result_status == "ok" and resolved_pin:
             t_tr = time.perf_counter()
-            guide = await _guide_to_resolved_pin(state, resolved_pin, text, fixture_flag, deadline)
+            guide = await _guide_to_resolved_pin(state, resolved_pin, text, fixture_flag, deadline, trace)
             tr_ms = round((time.perf_counter() - t_tr) * 1000, 1)
             trace.append({
                 "step": "translation",
@@ -688,7 +697,7 @@ async def process_utterance(
             if not guide:
                 guide = await _guide_to_resolved_pin(
                     state, state.pin, state.customer_phrase, fixture_flag,
-                    deadline,
+                    deadline, trace,
                 )
                 state.last_guidance = guide
             notify_payload = _build_notify_payload(state, guide)
@@ -861,7 +870,7 @@ async def process_utterance(
             if not state.last_guidance:
                 state.last_guidance = await _guide_to_resolved_pin(
                     state, state.pin, pending.get("customer_phrase", state.customer_phrase), fixture_flag,
-                    deadline,
+                    deadline, trace,
                 )
             state.pending_resolution = None
             pin_out = state.pin
@@ -1056,7 +1065,7 @@ async def process_selected_pin(
     }]
     guide_started = time.perf_counter()
     guide = await _guide_to_resolved_pin(
-        state, state.pin, state.customer_phrase, use_fixture, deadline,
+        state, state.pin, state.customer_phrase, use_fixture, deadline, trace,
     )
     state.last_guidance = guide
     trace.append({

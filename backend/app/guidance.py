@@ -9,7 +9,9 @@ from __future__ import annotations
 import hashlib
 import logging
 import time
-from typing import Optional
+from typing import Any, Optional
+
+import httpx
 
 from backend.app.circuit_breaker import get_breaker
 from backend.app.concurrency import acquire_with_timeout, upstream_semaphore
@@ -201,12 +203,13 @@ async def get_guidance(
     customer_phrase: Optional[str] = None,
     use_fixture: bool = False,
     deadline: Optional[Deadline] = None,
+    trace: Optional[list[dict[str, Any]]] = None,
 ) -> dict:
     # Fetch nearby landmarks around destination / midpoint
     mid_lat = (from_lat + to_lat) / 2
     mid_lng = (from_lng + to_lng) / 2
     route_span = max(800, min(3000, int(haversine(from_lat, from_lng, to_lat, to_lng))))
-    fetch_args = {"use_fixture": use_fixture}
+    fetch_args = {"use_fixture": use_fixture, "trace": trace}
     if deadline is not None:
         fetch_args["deadline"] = deadline
     elements, _ = await fetch_candidates(mid_lat, mid_lng, route_span, **fetch_args)
@@ -220,11 +223,19 @@ async def get_guidance(
             ts, cached_res = _OSRM_CACHE[cache_key]
             if now - ts < _OSRM_TTL:
                 metrics.record_cache("osrm", True)
+                if trace is not None:
+                    trace.append({
+                        "step": "query",
+                        "ms": 0.0,
+                        "detail": "OSRM route cache",
+                        "data": {"service": "osrm", "source": "cached", "http_status": None},
+                    })
                 return cached_res
 
         metrics.record_cache("osrm", False)
         breaker = get_breaker("osrm")
         if not breaker.is_open():
+            request_started = time.perf_counter()
             try:
                 base_osrm = settings.osrm_url.rstrip("/")
                 url = (
@@ -232,8 +243,14 @@ async def get_guidance(
                     f"{from_lng},{from_lat};{to_lng},{to_lat}"
                     "?steps=true&geometries=geojson&overview=full"
                 )
-                async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-                    resp = await osm_request("osrm", "GET", url, timeout=4.0, deadline=deadline)
+                async with acquire_with_timeout(
+                    upstream_semaphore,
+                    timeout_s=deadline.timeout_for(3.0) if deadline else 3.0,
+                ):
+                    resp = await osm_request(
+                        "osrm", "GET", url, timeout=4.0,
+                        deadline=deadline, trace=trace,
+                    )
                     data = resp.json()
 
                 breaker.record_success()
@@ -261,11 +278,38 @@ async def get_guidance(
                     "route_coords": route_coords,
                 }
                 _OSRM_CACHE[cache_key] = (now, res)
+                if trace is not None:
+                    trace.append({
+                        "step": "guidance",
+                        "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                        "detail": "OSRM route and landmark guidance",
+                        "data": {"service": "osrm", "source": "live", "http_status": resp.status_code},
+                    })
                 return res
             except Exception as exc:
                 breaker.record_failure()
                 metrics.record_upstream_failure("osrm")
                 logger.warning("OSRM failed, falling back to straight-line + landmarks: %s", exception_message(exc))
+                if trace is not None:
+                    trace.append({
+                        "step": "guidance",
+                        "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                        "detail": f"OSRM failed: {type(exc).__name__}; straight-line fallback",
+                        "data": {
+                            "service": "osrm",
+                            "source": "fallback",
+                            "timeout": isinstance(exc, (httpx.TimeoutException, TimeoutError)),
+                            "error": type(exc).__name__,
+                            "http_status": getattr(getattr(exc, "response", None), "status_code", None),
+                        },
+                    })
+        elif trace is not None:
+            trace.append({
+                "step": "guidance",
+                "ms": 0.0,
+                "detail": "OSRM circuit open; straight-line fallback",
+                "data": {"service": "osrm", "source": "fallback", "circuit_open": True},
+            })
 
     # Fallback (or offline fixture mode): build bearing cue + intermediate landmarks along corridor
     dist = int(haversine(from_lat, from_lng, to_lat, to_lng))

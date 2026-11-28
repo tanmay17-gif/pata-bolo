@@ -554,6 +554,7 @@ async def resolve_location(
                 selected_road_ways = roads
 
         # Confirmed user memory can contribute a nearby place alias.
+        ranking_started = time.perf_counter()
         alias_query = name_query or spoken_text
         for alias in memory_aliases:
             similarity = _fuzzy_score(alias_query, [alias["alias_raw"]]) if alias_query else 0.0
@@ -604,12 +605,13 @@ async def resolve_location(
             key=lambda candidate: (candidate["score"], -candidate.get("dist_m", 0.0)),
             reverse=True,
         )
+        ranking_ms = round((time.perf_counter() - ranking_started) * 1000, 1)
 
         if trace is not None:
             source_names = sorted({candidate["source"] for candidate in scored})
             trace.append({
                 "step": "candidate_source",
-                "ms": 0.0,
+                "ms": ranking_ms,
                 "detail": f"{', '.join(source_names) if source_names else 'none'} served {len(scored)} candidate(s)",
                 "data": {
                     "landmark": spoken_text,
@@ -621,7 +623,7 @@ async def resolve_location(
             })
             trace.append({
                 "step": "candidate_ranking",
-                "ms": 0.0,
+                "ms": ranking_ms,
                 "detail": f"{len(scored)} candidate(s) scored for {spoken_text}",
                 "data": {
                     "query": name_query,
@@ -741,6 +743,7 @@ async def resolve_location(
             trace.append({"step": "final_pin", "ms": 0.0, "detail": "no matching place"})
         return result
 
+    geometry_started = time.perf_counter()
     # Generate road-relative hypotheses from the selected building edge or entrance.
     lm_hypos: list[list[dict]] = []
     for item in matched[:3]:
@@ -773,6 +776,14 @@ async def resolve_location(
         result = _no_match_response(lang, reason="no_match")
         result["overpass_source"] = source_summary
         return result
+
+    if trace is not None:
+        trace.append({
+            "step": "geometry",
+            "ms": round((time.perf_counter() - geometry_started) * 1000, 1),
+            "detail": "road-relative hypotheses and GPS prior",
+            "data": {"matched_landmarks": len(matched), "combinations_checked": 2 ** len(lm_hypos)},
+        })
 
     pin_lat, pin_lng = best_pin
     mean_match = sum(item["best"]["score"] for item in matched) / len(matched)

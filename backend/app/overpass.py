@@ -199,6 +199,7 @@ async def _query_overpass_mirrors(
                     data={"data": query},
                     timeout=4.0,
                     deadline=deadline,
+                    trace=trace,
                 )
             elements = response.json().get("elements", [])
         except Exception as exc:
@@ -446,7 +447,7 @@ async def geocode_area(
             upstream_semaphore,
             timeout_s=deadline.timeout_for(3.0) if deadline else 3.0,
         ):
-            resp = await osm_request("nominatim", "GET", search_url, params=params, timeout=4.0, deadline=deadline)
+            resp = await osm_request("nominatim", "GET", search_url, params=params, timeout=4.0, deadline=deadline, trace=trace)
             items = resp.json()
             breaker.record_success()
             if items:
@@ -708,7 +709,7 @@ async def search_photon(
             upstream_semaphore,
             timeout_s=deadline.timeout_for(3.0) if deadline else 3.0,
         ):
-            resp = await osm_request("photon", "GET", "https://photon.komoot.io/api/", params=params, timeout=4.0, deadline=deadline)
+            resp = await osm_request("photon", "GET", "https://photon.komoot.io/api/", params=params, timeout=4.0, deadline=deadline, trace=trace)
             features = resp.json().get("features", [])
     except Exception as exc:
         logger.warning("Photon search failed for %r: %s", q, exception_message(exc))
@@ -819,7 +820,7 @@ async def search_nominatim(
             upstream_semaphore,
             timeout_s=deadline.timeout_for(3.0) if deadline else 3.0,
         ):
-            response = await osm_request("nominatim", "GET", search_url, params=params, timeout=4.0, deadline=deadline)
+            response = await osm_request("nominatim", "GET", search_url, params=params, timeout=4.0, deadline=deadline, trace=trace)
             items = response.json()
     except Exception as exc:
         _append_query_trace(
