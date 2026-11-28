@@ -28,7 +28,7 @@ from backend.app.geo import (
     weighted_mean_point,
 )
 from backend.app.memory import get_aliases_near
-from backend.app.overpass import fetch_candidates, geocode_area
+from backend.app.overpass import fetch_candidates, geocode_area, search_photon
 from backend.app.readback import build_readback, build_readback_roman
 
 logger = logging.getLogger(__name__)
@@ -191,8 +191,9 @@ async def resolve_location(
     lat = gps["lat"] if gps else None
     lng = gps["lng"] if gps else None
     acc = gps.get("acc", 50.0) if gps else 50.0
-    # Tight 1 km radius for accurate GPS; 1.5 km only when GPS accuracy is coarse (> 100 m)
-    radius = 1500 if acc and acc > 100 else 1000
+    # Scale search radius with reported GPS accuracy: max(1 km, 2 * acc), capped at 3 km
+    radius = max(1000, min(3000, int(round(2 * acc)))) if acc else 1000
+    prox_decay = max(350.0, float(acc) * 2.5) if acc else 350.0
 
     # Extract area_hint from parsed extras if not explicitly passed
     if not area_hint:
@@ -286,7 +287,7 @@ async def resolve_location(
                     dist = haversine(lat, lng, pos[0], pos[1])
                     if dist > radius:
                         continue
-                    nearness = math.exp(-dist / 350.0)
+                    nearness = math.exp(-dist / prox_decay)
                     score = 0.70 * score + 0.30 * nearness
                 else:
                     dist = 0.0
@@ -303,6 +304,33 @@ async def resolve_location(
                         "source": "osm",
                         "elem": elem,
                     })
+
+        # Name-biased Photon fallback if nothing matched locally; widen 3 km -> 10 km if needed
+        if not scored and not is_colour_only and not use_fixture:
+            for step_r in dict.fromkeys([radius, 3000, 10000]):
+                photon_elems = await search_photon(query, lat=lat, lng=lng, radius_m=step_r, limit=6)
+                for elem in photon_elems:
+                    cnames = _candidate_names(elem)
+                    pos = _candidate_lat_lng(elem)
+                    if not cnames or pos is None:
+                        continue
+                    fuzzy = _fuzzy_score(query, cnames)
+                    if fuzzy < 0.45:
+                        continue
+                    dist = haversine(lat, lng, pos[0], pos[1]) if (lat is not None and lng is not None) else 0.0
+                    nearness = math.exp(-dist / prox_decay) if (lat is not None and lng is not None) else 0.7
+                    scored.append({
+                        "name": cnames[0],
+                        "lat": pos[0],
+                        "lng": pos[1],
+                        "dist_m": dist,
+                        "score": 0.70 * fuzzy + 0.30 * nearness,
+                        "fuzzy": fuzzy,
+                        "source": "photon",
+                        "elem": elem,
+                    })
+                if scored:
+                    break
 
         # Add memory aliases
         for ma in mem_aliases:

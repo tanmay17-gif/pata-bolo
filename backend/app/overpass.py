@@ -35,6 +35,7 @@ _FIXTURE_PATH = Path(__file__).parent.parent / "fixtures" / "demo_overpass.json"
 # In-process caches: key → (timestamp, data)
 _cache: dict[str, tuple[float, list]] = {}
 _nominatim_cache: dict[str, tuple[float, Optional[tuple[float, float]]]] = {}
+_photon_cache: dict[str, tuple[float, list[dict]]] = {}
 _OVERPASS_TTL = 86400        # 24 h
 _NOMINATIM_TTL = 7 * 86400   # 7 d
 _last_nominatim_ts = 0.0
@@ -153,7 +154,7 @@ async def fetch_candidates(
 );
 out center geom tags 400;
 """
-    headers = {"User-Agent": _user_agent()}
+    headers = {"User-Agent": _user_agent(), "Accept": "application/json, */*"}
 
     for mirror in _overpass_mirrors():
         try:
@@ -162,6 +163,8 @@ out center geom tags 400;
                     resp = await client.post(mirror, data={"data": query})
                     resp.raise_for_status()
                     elements = resp.json().get("elements", [])
+                    if len(elements) >= 400:
+                        logger.info("Overpass result cap (400) reached at (%.4f, %.4f, r=%d); dense area may be truncated", lat, lng, radius)
                     _cache[key] = (now, elements)
                     breaker.record_success()
                     return elements, "live"
@@ -173,3 +176,65 @@ out center geom tags 400;
     logger.warning("All Overpass mirrors failed; using fixture")
     elements = _load_fixture()
     return elements, "fixture"
+
+
+async def search_photon(
+    query: str,
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
+    radius_m: int = 3000,
+    limit: int = 6,
+) -> list[dict]:
+    """
+    Name-biased OSM search via Photon (photon.komoot.io).
+    Returns Overpass-compatible node dicts filtered within radius_m when lat/lng provided.
+    """
+    q = query.strip()
+    if not q:
+        return []
+
+    ck = f"{q.lower()}|{round(lat, 2) if lat is not None else 'x'}|{round(lng, 2) if lng is not None else 'x'}|{radius_m}"
+    now = time.time()
+    if ck in _photon_cache:
+        ts, data = _photon_cache[ck]
+        if now - ts < _OVERPASS_TTL:
+            return data
+
+    params: dict[str, str | float | int] = {"q": q, "limit": limit}
+    if lat is not None and lng is not None:
+        params["lat"] = lat
+        params["lon"] = lng
+
+    headers = {"User-Agent": _user_agent(), "Accept": "application/json"}
+    try:
+        async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
+            async with httpx.AsyncClient(timeout=5.0, headers=headers) as client:
+                resp = await client.get("https://photon.komoot.io/api/", params=params)
+                resp.raise_for_status()
+                features = resp.json().get("features", [])
+    except Exception as exc:
+        logger.warning("Photon search failed for %r: %s", q, exc)
+        return []
+
+    from backend.app.geo import haversine
+
+    out: list[dict] = []
+    for f in features:
+        props = f.get("properties", {})
+        coords = f.get("geometry", {}).get("coordinates", [])
+        name = props.get("name")
+        if not name or len(coords) < 2:
+            continue
+        flon, flat = float(coords[0]), float(coords[1])
+        if lat is not None and lng is not None:
+            if haversine(lat, lng, flat, flon) > radius_m:
+                continue
+        tags: dict[str, str] = {"name": name}
+        if props.get("osm_key") and props.get("osm_value"):
+            tags[str(props["osm_key"])] = str(props["osm_value"])
+        if props.get("street"):
+            tags["addr:street"] = str(props["street"])
+        out.append({"type": "node", "lat": flat, "lon": flon, "tags": tags})
+
+    _photon_cache[ck] = (now, out)
+    return out

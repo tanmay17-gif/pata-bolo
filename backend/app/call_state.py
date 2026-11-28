@@ -21,6 +21,8 @@ class CallState:
     customer_lang: str = "hi"
     driver_lang: str = "hi"
     pin: Optional[dict[str, float]] = None
+    pin_confirmed: bool = False
+    customer_name: str = "Customer Asha"
     digipin: Optional[str] = None
     confidence: float = 0.0
     customer_phrase: str = ""
@@ -47,6 +49,8 @@ class CallState:
             "customer_lang": self.customer_lang,
             "driver_lang": self.driver_lang,
             "pin": self.pin,
+            "pin_confirmed": self.pin_confirmed,
+            "customer_name": self.customer_name,
             "digipin": self.digipin,
             "confidence": self.confidence,
             "customer_phrase": self.customer_phrase,

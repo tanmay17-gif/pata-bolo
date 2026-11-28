@@ -105,7 +105,7 @@ async def test_call_layer_actions_and_trace(monkeypatch):
     assert r1["intent"] == "LOCATE_CUSTOMER"
     assert r1["status"] == "ok"
     assert r1["digipin"] is not None
-    assert any(a["to"] == "driver" and a["lang"] == "ta" and a["kind"] == "speak" for a in r1["actions"])
+    assert any(a["to"] == "driver" and a["lang"] == "ta" and a["kind"] in ("speak", "notify") for a in r1["actions"])
     steps = {t["step"] for t in r1["trace"]}
     assert {"intent", "landmarks", "candidates", "geometry", "translation", "delivery"}.issubset(steps)
 
@@ -175,3 +175,123 @@ def test_call_http_endpoints(monkeypatch):
         g_resp = client.get(f"/api/call/{call_id}")
         assert g_resp.status_code == 200
         assert g_resp.json()["digipin"] == data["digipin"]
+
+
+# ── New notify-flow tests ───────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_ask_location_no_pin_yields_ask_no_notify(monkeypatch):
+    """ASK_LOCATION with no pin → ask to customer + status msg to driver; NO notify action."""
+    monkeypatch.setattr(settings, "demo_fixture", "1")
+    _calls.clear()
+    st = create_call(customer_lang="hi", driver_lang="en")
+
+    r = await process_utterance(st, "driver", "kahan ho bhaiya", "hi", use_fixture=True)
+    assert r["intent"] == "ASK_LOCATION"
+    # Must ask the customer
+    customer_actions = [a for a in r["actions"] if a["to"] == "customer"]
+    assert any(a["kind"] == "ask" for a in customer_actions), "Should ask customer when no pin"
+    # Must NOT send notify to driver
+    notify_actions = [a for a in r["actions"] if a["kind"] == "notify"]
+    assert len(notify_actions) == 0, "No notify without a confirmed pin"
+
+
+@pytest.mark.asyncio
+async def test_ask_location_existing_confirmed_pin_yields_notify(monkeypatch):
+    """ASK_LOCATION with an existing green-confidence confirmed pin → notify to driver."""
+    monkeypatch.setattr(settings, "demo_fixture", "1")
+    _calls.clear()
+    st = create_call(customer_lang="hi", driver_lang="en")
+
+    # First: customer locates (green confidence via fixture)
+    r0 = await process_utterance(
+        st,
+        "customer",
+        "Hari Sweets ke saamne hoon, neele mandir ke peeche",
+        "hi",
+        gps={"lat": 19.0760, "lng": 72.8777, "acc": 20.0},
+        driver_pos={"lat": 19.0732, "lng": 72.8750},
+        use_fixture=True,
+    )
+    assert r0["status"] == "ok"
+    assert st.pin_confirmed is True
+
+    # Now driver asks ASK_LOCATION → should re-send notify
+    r1 = await process_utterance(st, "driver", "kahan ho bhaiya", "hi", use_fixture=True)
+    assert r1["intent"] == "ASK_LOCATION"
+    notify_actions = [a for a in r1["actions"] if a["kind"] == "notify" and a["to"] == "driver"]
+    assert len(notify_actions) == 1, "Should re-send notify to driver with existing confirmed pin"
+    payload = notify_actions[0]["payload"]
+    assert payload.get("lat") == st.pin["lat"]
+    assert payload.get("digipin") == st.digipin
+
+
+@pytest.mark.asyncio
+async def test_locate_customer_green_confidence_notify_to_driver_only(monkeypatch):
+    """LOCATE_CUSTOMER with green confidence → notify to driver only; customer gets show."""
+    monkeypatch.setattr(settings, "demo_fixture", "1")
+    _calls.clear()
+    st = create_call(customer_lang="hi", driver_lang="ta")
+
+    r = await process_utterance(
+        st,
+        "customer",
+        "Hari Sweets ke saamne hoon, neele mandir ke peeche",
+        "hi",
+        gps={"lat": 19.0760, "lng": 72.8777, "acc": 20.0},
+        driver_pos={"lat": 19.0732, "lng": 72.8750},
+        use_fixture=True,
+    )
+    assert r["status"] == "ok"
+    assert r["digipin"] is not None
+
+    # Driver must get notify (not speak)
+    driver_actions = [a for a in r["actions"] if a["to"] == "driver"]
+    assert len(driver_actions) == 1
+    assert driver_actions[0]["kind"] == "notify", f"Expected notify, got {driver_actions[0]['kind']}"
+    assert driver_actions[0]["payload"].get("title"), "notify must have a title"
+
+    # Customer must get show (not notify)
+    customer_actions = [a for a in r["actions"] if a["to"] == "customer"]
+    assert len(customer_actions) == 1
+    assert customer_actions[0]["kind"] == "show"
+    # Confirm pin_confirmed is set
+    assert st.pin_confirmed is True
+
+
+@pytest.mark.asyncio
+async def test_locate_customer_low_confidence_no_notify(monkeypatch):
+    """LOCATE_CUSTOMER with low-confidence result → ask customer; NO notify to driver."""
+    monkeypatch.setattr(settings, "demo_fixture", "1")
+    _calls.clear()
+    st = create_call(customer_lang="hi", driver_lang="en")
+
+    # Patch resolve_location to return low_confidence
+    async def _mock_resolve(**kwargs):
+        return {
+            "status": "low_confidence",
+            "pin": {"lat": 19.076, "lng": 72.877, "radius_m": 200},
+            "digipin": "TEST1234",
+            "confidence": 0.3,
+            "candidates": [],
+            "constraints": [],
+            "readback": {"text": "Is this near Hari Sweets?", "lang": "hi"},
+        }
+
+    with patch("backend.app.layer.resolve_location", new=_mock_resolve):
+        r = await process_utterance(
+            st,
+            "customer",
+            "Hari Sweets ke saamne hoon",
+            "hi",
+            gps={"lat": 19.0760, "lng": 72.8777, "acc": 20.0},
+            use_fixture=True,
+        )
+
+    assert r["status"] == "low_confidence"
+    notify_actions = [a for a in r["actions"] if a["kind"] == "notify"]
+    assert len(notify_actions) == 0, "Low-confidence pin must NOT trigger notify"
+    # Customer should get ask
+    ask_actions = [a for a in r["actions"] if a["to"] == "customer" and a["kind"] == "ask"]
+    assert len(ask_actions) == 1
+    assert st.pin_confirmed is False

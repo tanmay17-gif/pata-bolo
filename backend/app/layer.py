@@ -43,6 +43,7 @@ IntentName = Literal[
     "CONFIRM",
     "DENY",
     "ARRIVED",
+    "GUIDE_CUSTOMER",
     "OTHER",
 ]
 
@@ -94,6 +95,27 @@ _NO_PIN_FOR_DISTANCE = {
     "en": "Pin is not set yet. Asked the customer for their location.",
     "mr": "अजून पिन मिळालेला नाही. ग्राहकाला ठिकाण विचारले आहे.",
     "ta": "இன்னும் பின் கிடைக்கவில்லை. வாடிக்கையாளரிடம் இடம் கேட்கப்பட்டது.",
+}
+
+_NOTIFY_LOCATION_TITLE = {
+    "hi": "{customer_name} की जगह",
+    "en": "{customer_name}'s location",
+    "mr": "{customer_name} यांचे ठिकाण",
+    "ta": "{customer_name} இருக்கும் இடம்",
+}
+
+_ASKING_CUSTOMER_DRIVER_MSG = {
+    "hi": "ग्राहक से पूछ रहे हैं",
+    "en": "Asking the customer",
+    "mr": "ग्राहकाला विचारत आहे",
+    "ta": "வாடிக்கையாளரிடம் கேட்கிறோம்",
+}
+
+_GUIDE_CUSTOMER_STUB = {
+    "hi": "यह सुविधा अभी उपलब्ध नहीं है।",
+    "en": "This feature is not available yet.",
+    "mr": "ही सुविधा अद्याप उपलब्ध नाही.",
+    "ta": "இந்த வசதி இன்னும் கிடைக்கவில்லை.",
 }
 
 
@@ -287,6 +309,14 @@ async def process_utterance(
 
         candidates_out = resolved.get("candidates", [])
         constraints_out = resolved.get("constraints", [])
+        if gps:
+            acc_val = int(round(gps.get("acc", 50.0)))
+            rad_val = max(1000, min(3000, 2 * acc_val))
+            trace.append({
+                "step": "gps",
+                "ms": 0.0,
+                "detail": f"acc={acc_val} m, radius={rad_val} m",
+            })
         trace.append({
             "step": "candidates",
             "ms": round(res_ms * 0.6, 1),
@@ -346,6 +376,7 @@ async def process_utterance(
                     "payload": {"pin": state.pin, "digipin": state.digipin, "confidence": state.confidence},
                 })
             else:
+                state.pin_confirmed = True
                 actions.append({
                     "to": "customer",
                     "kind": "show",
@@ -359,16 +390,32 @@ async def process_utterance(
                         "constraints": constraints_out,
                     },
                 })
+                # Compute driver distance if driver_pos available
+                dist_m: Optional[int] = None
+                if state.driver_pos and state.pin:
+                    dist_m = int(haversine(
+                        state.driver_pos["lat"], state.driver_pos["lng"],
+                        state.pin["lat"], state.pin["lng"],
+                    ))
+                notify_title = _NOTIFY_LOCATION_TITLE.get(
+                    state.driver_lang, _NOTIFY_LOCATION_TITLE["en"]
+                ).format(customer_name=state.customer_name)
                 actions.append({
                     "to": "driver",
-                    "kind": "speak",
+                    "kind": "notify",
                     "text": first_step,
                     "lang": state.driver_lang,
                     "payload": {
-                        "pin": state.pin,
+                        "title": notify_title,
+                        "body": first_step,
+                        "distance_m": dist_m,
+                        "lat": state.pin["lat"],
+                        "lng": state.pin["lng"],
+                        "radius_m": state.pin["radius_m"],
                         "digipin": state.digipin,
+                        "confidence": state.confidence,
+                        "link": f"/d/{state.digipin}",
                         "guide": guide,
-                        "customer_phrase": text,
                     },
                 })
             trace.append({"step": "delivery", "ms": 1.0, "detail": f"to {actions[-1]['to']}"})
@@ -410,7 +457,42 @@ async def process_utterance(
 
     elif intent == "ASK_LOCATION":
         t_tr = time.perf_counter()
-        if state.pin:
+        if state.pin and state.pin_confirmed:
+            # Pin is confirmed – re-send notify to driver directly
+            dist_m_ask: Optional[int] = None
+            if state.driver_pos and state.pin:
+                dist_m_ask = int(haversine(
+                    state.driver_pos["lat"], state.driver_pos["lng"],
+                    state.pin["lat"], state.pin["lng"],
+                ))
+            first_step_ask = ""
+            if state.last_guidance and state.last_guidance.get("steps"):
+                first_step_ask = state.last_guidance["steps"][0]["text"]
+            notify_title_ask = _NOTIFY_LOCATION_TITLE.get(
+                state.driver_lang, _NOTIFY_LOCATION_TITLE["en"]
+            ).format(customer_name=state.customer_name)
+            trace.append({"step": "translation", "ms": round((time.perf_counter() - t_tr) * 1000, 1), "detail": f"state -> {state.driver_lang}"})
+            actions.append({
+                "to": "driver",
+                "kind": "notify",
+                "text": first_step_ask,
+                "lang": state.driver_lang,
+                "payload": {
+                    "title": notify_title_ask,
+                    "body": first_step_ask,
+                    "distance_m": dist_m_ask,
+                    "lat": state.pin["lat"],
+                    "lng": state.pin["lng"],
+                    "radius_m": state.pin["radius_m"],
+                    "digipin": state.digipin,
+                    "confidence": state.confidence,
+                    "link": f"/d/{state.digipin}",
+                    "guide": state.last_guidance,
+                },
+            })
+            trace.append({"step": "delivery", "ms": 1.0, "detail": "notify driver (existing pin)"})
+        elif state.pin:
+            # Pin exists but not yet confirmed – ask customer to confirm
             lm_summary = _format_structured_landmark_summary(state.last_parsed, state.driver_lang)
             cue = ""
             if state.last_guidance and state.last_guidance.get("steps"):
@@ -429,7 +511,9 @@ async def process_utterance(
             })
             trace.append({"step": "delivery", "ms": 1.0, "detail": "to driver"})
         else:
+            # No pin yet – ask customer where they are; tell driver we're asking
             reply = _ASK_CUSTOMER_WHERE.get(state.customer_lang, _ASK_CUSTOMER_WHERE["en"])
+            asking_msg = _ASKING_CUSTOMER_DRIVER_MSG.get(state.driver_lang, _ASKING_CUSTOMER_DRIVER_MSG["en"])
             trace.append({"step": "translation", "ms": round((time.perf_counter() - t_tr) * 1000, 1), "detail": f"prompt -> {state.customer_lang}"})
             actions.append({
                 "to": "customer",
@@ -438,7 +522,14 @@ async def process_utterance(
                 "lang": state.customer_lang,
                 "payload": {},
             })
-            trace.append({"step": "delivery", "ms": 1.0, "detail": "ask customer"})
+            actions.append({
+                "to": "driver",
+                "kind": "speak",
+                "text": asking_msg,
+                "lang": state.driver_lang,
+                "payload": {"asking_customer": True},
+            })
+            trace.append({"step": "delivery", "ms": 1.0, "detail": "ask customer + notify driver"})
 
     elif intent == "ASK_DISTANCE":
         t_g = time.perf_counter()
@@ -539,6 +630,18 @@ async def process_utterance(
             "payload": {"arrived": True, "digipin": state.digipin},
         })
         trace.append({"step": "delivery", "ms": 1.0, "detail": "arrived prompt to customer"})
+
+    elif intent == "GUIDE_CUSTOMER":
+        # Stub – this feature is planned but not yet implemented
+        stub_text = _GUIDE_CUSTOMER_STUB.get(state.customer_lang, _GUIDE_CUSTOMER_STUB["en"])
+        actions.append({
+            "to": "customer",
+            "kind": "noop",
+            "text": stub_text,
+            "lang": state.customer_lang,
+            "payload": {"stub": True},
+        })
+        trace.append({"step": "delivery", "ms": 0.0, "detail": "GUIDE_CUSTOMER stub"})
 
     else:  # OTHER
         result_status = "noop"
