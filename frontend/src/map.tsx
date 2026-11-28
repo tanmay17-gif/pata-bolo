@@ -23,7 +23,14 @@ export interface MapPoint {
 interface MapViewProps {
   pin: { lat: number; lng: number; radius_m: number };
   constraints: Array<{ lat: number; lng: number; kind: string; landmark?: string }>;
-  candidates: Array<{ name: string; lat: number; lng: number; score: number }>;
+  candidates: Array<{
+    name: string;
+    lat: number;
+    lng: number;
+    score: number;
+    chosen?: boolean;
+    source?: string;
+  }>;
   driverPos?: { lat: number; lng: number };
   onDriverDrag?: (lat: number, lng: number) => void;
   routeCoords?: Array<[number, number]>;
@@ -133,14 +140,24 @@ export default function MapView({
       }).addTo(map).bindPopup(`${c.landmark ? c.landmark + ': ' : ''}${c.kind.replace(/_/g, ' ')}`);
     }
 
-    // Top candidates
-    for (const cand of candidates.slice(0, 3)) {
+    // All candidates considered by the resolver, with the selected match highlighted.
+    for (const cand of candidates) {
+      const label = document.createElement('div');
+      label.textContent = `${cand.chosen ? 'Chosen: ' : ''}${cand.name}`;
+      label.style.background = cand.chosen ? '#C2410C' : '#FFFFFF';
+      label.style.color = cand.chosen ? '#FFFFFF' : '#0E1116';
+      label.style.border = cand.chosen ? '1px solid #9A3412' : '1px solid #E3E6EB';
+      label.style.borderRadius = '6px';
+      label.style.padding = '2px 6px';
+      label.style.fontSize = '11px';
+      label.style.whiteSpace = 'nowrap';
+      label.style.boxShadow = '0 1px 3px rgba(14,17,22,0.12)';
       L.marker([cand.lat, cand.lng], {
         icon: L.divIcon({
-          html: `<div style="background:#FFFFFF;border:1px solid #E3E6EB;border-radius:6px;padding:2px 6px;font-size:11px;color:#0E1116;white-space:nowrap;box-shadow:0 1px 3px rgba(14,17,22,0.12);">${cand.name}</div>`,
+          html: label,
           className: '',
         }),
-      }).addTo(map).bindPopup(`${cand.name} (${Math.round(cand.score * 100)}%)`);
+      }).addTo(map).bindPopup(`${cand.chosen ? 'Chosen: ' : ''}${cand.name} (${Math.round(cand.score * 100)}%)`);
     }
 
     // Extra pins (e.g. memory map)

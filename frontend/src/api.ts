@@ -73,6 +73,7 @@ export interface CallTraceStep {
   step: string;
   ms: number;
   detail: string;
+  data?: Record<string, any>;
 }
 
 export interface CallAction {
@@ -104,6 +105,7 @@ export interface CallUtteranceResponse {
   confidence?: number;
   candidates?: Candidate[];
   constraints?: Constraint[];
+  using_demo_data?: boolean;
   actions: CallAction[];
   trace: CallTraceStep[];
 }

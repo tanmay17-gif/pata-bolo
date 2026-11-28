@@ -13,7 +13,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 
@@ -67,7 +67,10 @@ def _load_fixture() -> list[dict]:
     return []
 
 
-async def geocode_area(area_hint: str) -> Optional[tuple[float, float]]:
+async def geocode_area(
+    area_hint: str,
+    trace: Optional[list[dict[str, Any]]] = None,
+) -> Optional[tuple[float, float]]:
     """
     Geocode an area_hint string (e.g. 'Andheri') via Nominatim.
     Respects 1 req/sec rate limit, circuit breaker, and 7d cache.
@@ -82,6 +85,21 @@ async def geocode_area(area_hint: str) -> Optional[tuple[float, float]]:
         ts, coords = _nominatim_cache[q]
         if now - ts < _NOMINATIM_TTL:
             metrics.record_cache("nominatim", True)
+            if trace is not None:
+                trace.append({
+                    "step": "query",
+                    "ms": 0.0,
+                    "detail": "Nominatim geocode cache",
+                    "data": {
+                        "service": "nominatim",
+                        "radius_m": None,
+                        "filters": {"q": area_hint, "country": "India"},
+                        "count_returned": int(coords is not None),
+                        "cap_hit": False,
+                        "timeout": False,
+                        "source": "cached",
+                    },
+                })
             return coords
 
     metrics.record_cache("nominatim", False)
@@ -100,6 +118,7 @@ async def geocode_area(area_hint: str) -> Optional[tuple[float, float]]:
     params = {"q": f"{area_hint}, India", "format": "json", "limit": 1}
 
     try:
+        request_started = time.perf_counter()
         async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
             _last_nominatim_ts = time.time()
             async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
@@ -110,11 +129,56 @@ async def geocode_area(area_hint: str) -> Optional[tuple[float, float]]:
                 if items:
                     coords = (float(items[0]["lat"]), float(items[0]["lon"]))
                     _nominatim_cache[q] = (time.time(), coords)
+                    if trace is not None:
+                        trace.append({
+                            "step": "query",
+                            "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                            "detail": "Nominatim geocode (1 result)",
+                            "data": {
+                                "service": "nominatim",
+                                "radius_m": None,
+                                "filters": {"q": area_hint, "country": "India"},
+                                "count_returned": 1,
+                                "cap_hit": False,
+                                "timeout": False,
+                                "source": "live",
+                            },
+                        })
                     return coords
+                if trace is not None:
+                    trace.append({
+                        "step": "query",
+                        "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                        "detail": "Nominatim geocode (0 results)",
+                        "data": {
+                            "service": "nominatim",
+                            "radius_m": None,
+                            "filters": {"q": area_hint, "country": "India"},
+                            "count_returned": 0,
+                            "cap_hit": False,
+                            "timeout": False,
+                            "source": "live",
+                        },
+                    })
     except Exception as exc:
         breaker.record_failure()
         metrics.record_upstream_failure("nominatim")
         logger.warning("Nominatim geocode failed for %r: %s", area_hint, exc)
+        if trace is not None:
+            trace.append({
+                "step": "query",
+                "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                "detail": f"Nominatim geocode failed: {type(exc).__name__}",
+                "data": {
+                    "service": "nominatim",
+                    "radius_m": None,
+                    "filters": {"q": area_hint, "country": "India"},
+                    "count_returned": 0,
+                    "cap_hit": False,
+                    "timeout": isinstance(exc, (httpx.TimeoutException, TimeoutError)),
+                    "error": type(exc).__name__,
+                },
+            })
 
     _nominatim_cache[q] = (time.time(), None)
     return None
@@ -125,12 +189,30 @@ async def fetch_candidates(
     lng: float,
     radius: int = 1500,
     use_fixture: bool = False,
+    trace: Optional[list[dict[str, Any]]] = None,
 ) -> tuple[list[dict], str]:
     """
     Returns (elements, source) where source is 'live', 'cached', or 'fixture'.
     """
     if use_fixture:
-        return _load_fixture(), "fixture"
+        elements = _load_fixture()
+        if trace is not None:
+            trace.append({
+                "step": "query",
+                "ms": 0.0,
+                "detail": f"fixture candidates ({len(elements)})",
+                "data": {
+                    "service": "fixture",
+                    "radius_m": radius,
+                    "filters": ["explicit demo fixture"],
+                    "count_returned": len(elements),
+                    "cap_hit": False,
+                    "timeout": False,
+                    "source": "fixture",
+                    "fixture_notice": False,
+                },
+            })
+        return elements, "fixture"
 
     key = _cache_key(lat, lng, radius)
     now = time.time()
@@ -138,13 +220,46 @@ async def fetch_candidates(
         ts, data = _cache[key]
         if now - ts < _OVERPASS_TTL:
             metrics.record_cache("overpass", True)
+            if trace is not None:
+                trace.append({
+                    "step": "query",
+                    "ms": 0.0,
+                    "detail": f"Overpass cache ({len(data)})",
+                    "data": {
+                        "service": "overpass",
+                        "radius_m": radius,
+                        "filters": ['nwr["name"]', 'way["highway"]'],
+                        "count_returned": len(data),
+                        "cap_hit": len(data) >= 400,
+                        "timeout": False,
+                        "source": "cached",
+                    },
+                })
             return data, "cached"
 
     metrics.record_cache("overpass", False)
     breaker = get_breaker("overpass")
     if breaker.is_open():
         logger.warning("Overpass circuit breaker open; using fixture")
-        return _load_fixture(), "fixture"
+        elements = _load_fixture()
+        if trace is not None:
+            trace.append({
+                "step": "query",
+                "ms": 0.0,
+                "detail": "Overpass circuit open; fixture fallback",
+                "data": {
+                    "service": "overpass",
+                    "radius_m": radius,
+                    "filters": ['nwr["name"]', 'way["highway"]'],
+                    "count_returned": len(elements),
+                    "cap_hit": False,
+                    "timeout": False,
+                    "source": "fixture",
+                    "fixture_notice": True,
+                    "circuit_open": True,
+                },
+            })
+        return elements, "fixture"
 
     query = f"""
 [out:json][timeout:10];
@@ -157,24 +272,75 @@ out center geom tags 400;
     headers = {"User-Agent": _user_agent(), "Accept": "application/json, */*"}
 
     for mirror in _overpass_mirrors():
+        request_started = time.perf_counter()
         try:
             async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
                 async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
                     resp = await client.post(mirror, data={"data": query})
                     resp.raise_for_status()
                     elements = resp.json().get("elements", [])
+                    cap_hit = len(elements) >= 400
                     if len(elements) >= 400:
                         logger.info("Overpass result cap (400) reached at (%.4f, %.4f, r=%d); dense area may be truncated", lat, lng, radius)
                     _cache[key] = (now, elements)
                     breaker.record_success()
+                    if trace is not None:
+                        trace.append({
+                            "step": "query",
+                            "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                            "detail": f"Overpass {mirror} ({len(elements)} results)",
+                            "data": {
+                                "service": "overpass",
+                                "mirror": mirror,
+                                "radius_m": radius,
+                                "filters": ['nwr["name"]', 'way["highway"]'],
+                                "count_returned": len(elements),
+                                "cap_hit": cap_hit,
+                                "timeout": False,
+                                "source": "live",
+                            },
+                        })
                     return elements, "live"
         except Exception as exc:
             metrics.record_upstream_failure("overpass")
             logger.warning("Overpass mirror %s failed: %s", mirror, exc)
+            if trace is not None:
+                trace.append({
+                    "step": "query",
+                    "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                    "detail": f"Overpass {mirror} failed: {type(exc).__name__}",
+                    "data": {
+                        "service": "overpass",
+                        "mirror": mirror,
+                        "radius_m": radius,
+                        "filters": ['nwr["name"]', 'way["highway"]'],
+                        "count_returned": 0,
+                        "cap_hit": False,
+                        "timeout": isinstance(exc, (httpx.TimeoutException, TimeoutError)),
+                        "error": type(exc).__name__,
+                    },
+                })
 
     breaker.record_failure()
     logger.warning("All Overpass mirrors failed; using fixture")
     elements = _load_fixture()
+    if trace is not None:
+        trace.append({
+            "step": "query",
+            "ms": 0.0,
+            "detail": f"fixture fallback after Overpass failures ({len(elements)})",
+            "data": {
+                "service": "fixture",
+                "radius_m": radius,
+                "filters": ['nwr["name"]', 'way["highway"]'],
+                "count_returned": len(elements),
+                "cap_hit": False,
+                "timeout": False,
+                "source": "fixture",
+                "fixture_notice": True,
+                "reason": "all Overpass mirrors failed",
+            },
+        })
     return elements, "fixture"
 
 
@@ -184,6 +350,7 @@ async def search_photon(
     lng: Optional[float] = None,
     radius_m: int = 3000,
     limit: int = 6,
+    trace: Optional[list[dict[str, Any]]] = None,
 ) -> list[dict]:
     """
     Name-biased OSM search via Photon (photon.komoot.io).
@@ -198,6 +365,21 @@ async def search_photon(
     if ck in _photon_cache:
         ts, data = _photon_cache[ck]
         if now - ts < _OVERPASS_TTL:
+            if trace is not None:
+                trace.append({
+                    "step": "query",
+                    "ms": 0.0,
+                    "detail": f"Photon cache ({len(data)})",
+                    "data": {
+                        "service": "photon",
+                        "radius_m": radius_m,
+                        "filters": {"q": q, "lat": lat, "lng": lng, "limit": limit},
+                        "count_returned": len(data),
+                        "cap_hit": len(data) >= limit,
+                        "timeout": False,
+                        "source": "cached",
+                    },
+                })
             return data
 
     params: dict[str, str | float | int] = {"q": q, "limit": limit}
@@ -206,6 +388,7 @@ async def search_photon(
         params["lon"] = lng
 
     headers = {"User-Agent": _user_agent(), "Accept": "application/json"}
+    request_started = time.perf_counter()
     try:
         async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
             async with httpx.AsyncClient(timeout=5.0, headers=headers) as client:
@@ -214,6 +397,21 @@ async def search_photon(
                 features = resp.json().get("features", [])
     except Exception as exc:
         logger.warning("Photon search failed for %r: %s", q, exc)
+        if trace is not None:
+            trace.append({
+                "step": "query",
+                "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                "detail": f"Photon search failed: {type(exc).__name__}",
+                "data": {
+                    "service": "photon",
+                    "radius_m": radius_m,
+                    "filters": {"q": q, "lat": lat, "lng": lng, "limit": limit},
+                    "count_returned": 0,
+                    "cap_hit": False,
+                    "timeout": isinstance(exc, (httpx.TimeoutException, TimeoutError)),
+                    "error": type(exc).__name__,
+                },
+            })
         return []
 
     from backend.app.geo import haversine
@@ -237,4 +435,19 @@ async def search_photon(
         out.append({"type": "node", "lat": flat, "lon": flon, "tags": tags})
 
     _photon_cache[ck] = (now, out)
+    if trace is not None:
+        trace.append({
+            "step": "query",
+            "ms": round((time.perf_counter() - request_started) * 1000, 1),
+            "detail": f"Photon search ({len(out)})",
+            "data": {
+                "service": "photon",
+                "radius_m": radius_m,
+                "filters": {"q": q, "lat": lat, "lng": lng, "limit": limit},
+                "count_returned": len(out),
+                "cap_hit": len(out) >= limit,
+                "timeout": False,
+                "source": "live",
+            },
+        })
     return out

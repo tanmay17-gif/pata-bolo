@@ -262,6 +262,23 @@ async def process_utterance(
     fixture_flag = settings.use_demo_fixture if use_fixture is None else use_fixture
     trace: list[dict[str, Any]] = []
     actions: list[dict[str, Any]] = []
+    trace.append({
+        "step": "utterance",
+        "ms": 0.0,
+        "detail": f"{speaker} ({lang})",
+        "data": {"transcript": text, "speaker": speaker, "language": lang},
+    })
+    trace.append({
+        "step": "gps",
+        "ms": 0.0,
+        "detail": (
+            f"{gps.get('acc', 'unknown')} m accuracy" if gps else "no customer GPS fix"
+        ),
+        "data": {
+            "fix": {"lat": gps.get("lat"), "lng": gps.get("lng")} if gps else None,
+            "accuracy_m": gps.get("acc") if gps else None,
+        },
+    })
 
     # Step 1: Intent classification
     t0 = time.perf_counter()
@@ -277,6 +294,7 @@ async def process_utterance(
         "step": "intent",
         "ms": intent_ms,
         "detail": f"{intent} ({'llm' if used_llm else 'rules'})",
+        "data": {"intent": intent, "classifier": "llm" if used_llm else "rules", "entities": entities},
     })
 
     result_status = "ok"
@@ -294,6 +312,12 @@ async def process_utterance(
             "step": "landmarks",
             "ms": lm_ms,
             "detail": ", ".join(p["text"] for p in parsed) if parsed else "none",
+            "data": {
+                "landmarks": [
+                    {"text": p.get("text"), "relation": p.get("relation"), "category": p.get("category")}
+                    for p in parsed
+                ],
+            },
         })
 
         t_res = time.perf_counter()
@@ -304,23 +328,22 @@ async def process_utterance(
             whisper=False,
             area_hint=None,
             use_fixture=fixture_flag,
+            trace=trace,
         )
         res_ms = round((time.perf_counter() - t_res) * 1000, 1)
 
         candidates_out = resolved.get("candidates", [])
         constraints_out = resolved.get("constraints", [])
-        if gps:
-            acc_val = int(round(gps.get("acc", 50.0)))
-            rad_val = max(1000, min(3000, 2 * acc_val))
-            trace.append({
-                "step": "gps",
-                "ms": 0.0,
-                "detail": f"acc={acc_val} m, radius={rad_val} m",
-            })
         trace.append({
             "step": "candidates",
             "ms": round(res_ms * 0.6, 1),
             "detail": f"{len(candidates_out)} match(es) ({resolved.get('overpass_source', 'live')})",
+            "data": {
+                "source": resolved.get("overpass_source", "live"),
+                "count_returned": len(candidates_out),
+                "fixture_notice": resolved.get("overpass_source") == "fixture" and not fixture_flag,
+                "candidates": candidates_out,
+            },
         })
         trace.append({
             "step": "geometry",
@@ -335,7 +358,13 @@ async def process_utterance(
         state.last_constraints = constraints_out
 
         if result_status in ("ok", "low_confidence") and resolved.get("pin"):
-            state.pin = resolved["pin"]
+            chosen = resolved.get("chosen_candidate") or {}
+            resolved_pin = {
+                **resolved["pin"],
+                "place_name": chosen.get("name"),
+                "relation_phrase": resolved.get("relation_phrase", ""),
+            }
+            state.pin = resolved_pin
             state.digipin = resolved.get("digipin")
             state.confidence = resolved.get("confidence", 0.0)
             pin_out = state.pin
@@ -400,23 +429,34 @@ async def process_utterance(
                 notify_title = _NOTIFY_LOCATION_TITLE.get(
                     state.driver_lang, _NOTIFY_LOCATION_TITLE["en"]
                 ).format(customer_name=state.customer_name)
+                notify_payload = {
+                    "title": notify_title,
+                    "body": first_step,
+                    "distance_m": dist_m,
+                    "lat": state.pin["lat"],
+                    "lng": state.pin["lng"],
+                    "radius_m": state.pin["radius_m"],
+                    "digipin": state.digipin,
+                    "confidence": state.confidence,
+                    "place_name": state.pin.get("place_name"),
+                    "relation_phrase": state.pin.get("relation_phrase"),
+                    "candidates": candidates_out,
+                    "constraints": constraints_out,
+                    "link": f"/d/{state.digipin}",
+                    "guide": guide,
+                }
+                trace.append({
+                    "step": "driver_payload",
+                    "ms": 0.0,
+                    "detail": "exact notify payload",
+                    "data": notify_payload,
+                })
                 actions.append({
                     "to": "driver",
                     "kind": "notify",
                     "text": first_step,
                     "lang": state.driver_lang,
-                    "payload": {
-                        "title": notify_title,
-                        "body": first_step,
-                        "distance_m": dist_m,
-                        "lat": state.pin["lat"],
-                        "lng": state.pin["lng"],
-                        "radius_m": state.pin["radius_m"],
-                        "digipin": state.digipin,
-                        "confidence": state.confidence,
-                        "link": f"/d/{state.digipin}",
-                        "guide": guide,
-                    },
+                    "payload": notify_payload,
                 })
             trace.append({"step": "delivery", "ms": 1.0, "detail": f"to {actions[-1]['to']}"})
 
@@ -472,23 +512,29 @@ async def process_utterance(
                 state.driver_lang, _NOTIFY_LOCATION_TITLE["en"]
             ).format(customer_name=state.customer_name)
             trace.append({"step": "translation", "ms": round((time.perf_counter() - t_tr) * 1000, 1), "detail": f"state -> {state.driver_lang}"})
+            notify_payload = {
+                "title": notify_title_ask,
+                "body": first_step_ask,
+                "distance_m": dist_m_ask,
+                "lat": state.pin["lat"],
+                "lng": state.pin["lng"],
+                "radius_m": state.pin["radius_m"],
+                "digipin": state.digipin,
+                "confidence": state.confidence,
+                "place_name": state.pin.get("place_name"),
+                "relation_phrase": state.pin.get("relation_phrase"),
+                "candidates": state.last_candidates,
+                "constraints": state.last_constraints,
+                "link": f"/d/{state.digipin}",
+                "guide": state.last_guidance,
+            }
+            trace.append({"step": "driver_payload", "ms": 0.0, "detail": "exact notify payload", "data": notify_payload})
             actions.append({
                 "to": "driver",
                 "kind": "notify",
                 "text": first_step_ask,
                 "lang": state.driver_lang,
-                "payload": {
-                    "title": notify_title_ask,
-                    "body": first_step_ask,
-                    "distance_m": dist_m_ask,
-                    "lat": state.pin["lat"],
-                    "lng": state.pin["lng"],
-                    "radius_m": state.pin["radius_m"],
-                    "digipin": state.digipin,
-                    "confidence": state.confidence,
-                    "link": f"/d/{state.digipin}",
-                    "guide": state.last_guidance,
-                },
+                "payload": notify_payload,
             })
             trace.append({"step": "delivery", "ms": 1.0, "detail": "notify driver (existing pin)"})
         elif state.pin:
@@ -669,6 +715,9 @@ async def process_utterance(
         "constraints": constraints_out,
         "actions": actions,
         "trace": trace,
+        "using_demo_data": any(
+            bool((entry.get("data") or {}).get("fixture_notice")) for entry in trace
+        ),
     }
 
 

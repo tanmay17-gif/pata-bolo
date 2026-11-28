@@ -35,11 +35,20 @@ interface PinResult {
   driverLang?: Lang;
   routeCoords?: Array<[number, number]>;
   driverPos?: { lat: number; lng: number };
-  candidates?: Array<{ name: string; lat: number; lng: number; score: number; source?: string }>;
+  candidates?: Array<{
+    name: string;
+    lat: number;
+    lng: number;
+    score: number;
+    source?: string;
+    chosen?: boolean;
+    distance_m?: number;
+    score_components?: Record<string, unknown>;
+  }>;
   constraints?: Array<{ lat: number; lng: number; kind: string; landmark?: string }>;
 }
 
-interface TraceStep { step: string; ms: number; detail?: string }
+interface TraceStep { step: string; ms: number; detail?: string; data?: Record<string, any> }
 
 interface ReplayEvent {
   ts: number;
@@ -63,6 +72,10 @@ export interface DriverToastData {
   confidence: number;
   link: string;
   guide?: any;
+  place_name?: string;
+  relation_phrase?: string;
+  candidates?: PinResult['candidates'];
+  constraints?: PinResult['constraints'];
 }
 
 interface CallState {
@@ -214,7 +227,7 @@ const initState: CallState = {
   replaySpeed: 1,
   driverLang: 'ta',
   customerLang: 'hi',
-  driverPos: { lat: 19.0732, lng: 72.8750 },
+  driverPos: null,
   copied: false,
   sheetOpen: false,
   sheetTab: 'trace',
@@ -288,6 +301,7 @@ function LayerStrip({
   const activeIdx = NODE_ORDER[status] ?? -1;
   const processing = status !== 'idle' && status !== 'delivered';
   const callT = TRANSLATIONS[driverLang ?? 'en'].call;
+  const fixtureNotice = trace.some(row => row.data?.fixture_notice === true);
 
   return (
     <div className="layer-strip" role="complementary" aria-label="Pata Bolo layer status">
@@ -323,6 +337,7 @@ function LayerStrip({
         </div>
         <div className="layer-strip-meta">
           {demoRunning && <span className="call-badge">Scripted demo</span>}
+          {fixtureNotice && <span className="trace-warning">Using demo data</span>}
           <span className="layer-strip-text">{text || 'Tap the mic or run the demo.'}</span>
           <ChevronUp size={14} strokeWidth={1.75} style={{ opacity: 0.5, transform: sheetOpen ? 'rotate(180deg)' : undefined }} />
         </div>
@@ -377,12 +392,21 @@ function LayerStrip({
                       <tr key={i}>
                         <td>{row.step}</td>
                         <td className="trace-ms">{row.ms.toFixed(1)}</td>
-                        <td>{row.detail ?? '—'}</td>
+                        <td>
+                          {row.detail ?? '—'}
+                          {row.data && (
+                            <details className="trace-data">
+                              <summary>Inspect</summary>
+                              <pre>{JSON.stringify(row.data, null, 2)}</pre>
+                            </details>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               )}
+              {fixtureNotice && <p className="trace-warning-sheet">Using demo data for this location result.</p>}
               {pin && (
                 <div className="trace-map-wrap">
                   <MapView
@@ -560,8 +584,8 @@ export function MapSheet({
       <div className="map-sheet-map">
         <MapView
           pin={{ lat: toast.lat, lng: toast.lng, radius_m: toast.radius_m }}
-          constraints={pin?.constraints ?? []}
-          candidates={pin?.candidates ?? []}
+          constraints={toast.constraints ?? pin?.constraints ?? []}
+          candidates={toast.candidates ?? pin?.candidates ?? []}
           driverPos={driverPos ?? undefined}
           routeCoords={toast.guide?.route_coords ?? pin?.routeCoords}
         />
@@ -581,18 +605,18 @@ export function MapSheet({
 
         <p className="text-sm" style={{ marginTop: 8, color: 'var(--ink)' }}>{toast.body}</p>
 
-        {pin?.candidates && pin.candidates.length > 0 && (
+        {(toast.candidates ?? pin?.candidates)?.length ? (
           <details className="map-sheet-why">
             <summary>{callT.whyThisPin}</summary>
             <ul style={{ marginTop: 6, paddingLeft: 16 }}>
-              {pin.candidates.slice(0, 3).map((c, idx) => (
+              {(toast.candidates ?? pin?.candidates ?? []).slice(0, 10).map((c, idx) => (
                 <li key={idx}>
-                  {c.name} ({Math.round(c.score * 100)}%)
+                  {c.chosen ? 'Chosen: ' : ''}{c.name} ({Math.round(c.score * 100)}%)
                 </li>
               ))}
             </ul>
           </details>
-        )}
+        ) : null}
 
         <div className="map-sheet-actions">
           <a
@@ -1215,14 +1239,16 @@ export default function CallPage({
         // pin result
         const driverAct = res.actions?.find(a => a.to === 'driver' && (a.kind === 'speak' || a.kind === 'notify'));
         const guide = driverAct?.payload?.guide;
+        const resultPin = action.payload.pin ?? res.pin;
+        if (!resultPin) continue;
         dispatch({
           type: 'SET_PIN',
           pin: {
             digipin: action.payload.digipin,
             confidence: res.confidence ?? 0.7,
-            lat: res.pin?.lat ?? 19.0760,
-            lng: res.pin?.lng ?? 72.8777,
-            radius_m: res.pin?.radius_m ?? 50,
+            lat: resultPin.lat,
+            lng: resultPin.lng,
+            radius_m: resultPin.radius_m,
             driverInstruction: driverAct?.text,
             driverLang: state.driverLang,
             routeCoords: guide?.route_coords,
@@ -1242,6 +1268,8 @@ export default function CallPage({
         }
       } else if (action.kind === 'notify' && action.to === 'driver') {
         const p = action.payload || {};
+        if (typeof p.lat !== 'number' || typeof p.lng !== 'number' ||
+            typeof p.radius_m !== 'number' || typeof p.digipin !== 'string' || !p.digipin) continue;
         // Flip to driver face first (respecting 1.2 s dwell), then show toast
         dispatch({ type: 'AUTO_FLIP', face: 'driver' });
         dispatch({
@@ -1250,13 +1278,17 @@ export default function CallPage({
             title: p.title || `${state.customerLang.toUpperCase()} location`,
             body: p.body || action.text,
             distance_m: p.distance_m ?? null,
-            lat: p.lat ?? res.pin?.lat ?? 19.0760,
-            lng: p.lng ?? res.pin?.lng ?? 72.8777,
-            radius_m: p.radius_m ?? res.pin?.radius_m ?? 50,
-            digipin: p.digipin ?? res.digipin ?? '',
+            lat: p.lat,
+            lng: p.lng,
+            radius_m: p.radius_m,
+            digipin: p.digipin,
             confidence: p.confidence ?? res.confidence ?? 0.7,
-            link: p.link ?? `/d/${encodeURIComponent(p.digipin ?? res.digipin ?? '')}`,
+            link: p.link ?? `/d/${encodeURIComponent(p.digipin)}`,
             guide: p.guide,
+            place_name: p.place_name,
+            relation_phrase: p.relation_phrase,
+            candidates: p.candidates ?? res.candidates ?? [],
+            constraints: p.constraints ?? res.constraints ?? [],
           },
         });
         dispatch({ type: 'SET_LAYER', status: 'delivered', text: p.body || action.text, trace: res.trace });

@@ -7,6 +7,7 @@ Tests for the Call Layer:
 """
 from __future__ import annotations
 
+import json
 import time
 from unittest.mock import AsyncMock, patch
 
@@ -295,3 +296,49 @@ async def test_locate_customer_low_confidence_no_notify(monkeypatch):
     ask_actions = [a for a in r["actions"] if a["to"] == "customer" and a["kind"] == "ask"]
     assert len(ask_actions) == 1
     assert st.pin_confirmed is False
+
+
+@pytest.mark.asyncio
+async def test_axis_bank_phrase_selects_nearest_customer_branch(monkeypatch):
+    """The trace should expose when a nearby brand-tagged branch is omitted."""
+    monkeypatch.setattr(settings, "demo_fixture", "")
+    _calls.clear()
+    st = create_call(customer_lang="hi", driver_lang="en")
+
+    gps = {"lat": 12.0, "lng": 77.0, "acc": 15.0}
+    nearest_brand_only = {
+        "type": "node",
+        "lat": 12.00005,
+        "lon": 77.0,
+        "tags": {"brand": "Axis Bank", "amenity": "bank", "addr:street": "North Road"},
+    }
+    farther_named_branch = {
+        "type": "node",
+        "lat": 12.005,
+        "lon": 77.0,
+        "tags": {"name": "Axis Bank", "amenity": "bank", "addr:street": "South Road"},
+    }
+
+    async def fake_fetch_candidates(lat, lng, radius, use_fixture, trace=None):
+        return [nearest_brand_only, farther_named_branch], "live"
+
+    monkeypatch.setattr("backend.app.resolver.fetch_candidates", fake_fetch_candidates)
+    with patch(
+        "backend.app.layer.get_guidance",
+        new=AsyncMock(return_value={"steps": [{"text": "Location shared."}], "distance_m": 0}),
+    ):
+        await process_utterance(st, "driver", "kahan ho?", "hi")
+        result = await process_utterance(
+            st,
+            "customer",
+            "main Axis Bank ke saamne hoon",
+            "hi",
+            gps=gps,
+            driver_pos={"lat": 12.001, "lng": 77.0, "acc": 15.0},
+        )
+
+    chosen = next(row["data"]["chosen"] for row in result["trace"] if row["step"] == "chosen_candidate")
+    assert chosen and chosen["lat"] == pytest.approx(nearest_brand_only["lat"]), (
+        "Nearest Axis branch was not selected. Diagnostic trace: "
+        + json.dumps(result["trace"], ensure_ascii=False)
+    )

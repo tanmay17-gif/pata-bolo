@@ -14,7 +14,7 @@ import logging
 import math
 import unicodedata
 from itertools import product
-from typing import Optional
+from typing import Any, Optional
 
 from indic_transliteration.sanscript import DEVANAGARI, IAST, transliterate
 from rapidfuzz import fuzz
@@ -184,8 +184,23 @@ async def resolve_location(
     whisper: bool,
     area_hint: Optional[str],
     use_fixture: bool,
+    trace: Optional[list[dict[str, Any]]] = None,
 ) -> dict:
+    if trace is not None:
+        trace.append({
+            "step": "parsed_landmarks",
+            "ms": 0.0,
+            "detail": f"{len(parsed)} landmark(s)",
+            "data": {
+                "landmarks": [
+                    {"text": lm.get("text"), "relation": lm.get("relation"), "category": lm.get("category")}
+                    for lm in parsed
+                ],
+            },
+        })
     if not parsed and not gps:
+        if trace is not None:
+            trace.append({"step": "final_pin", "ms": 0.0, "detail": "no GPS or landmark"})
         return _no_match_response(lang, reason="empty")
 
     lat = gps["lat"] if gps else None
@@ -210,16 +225,41 @@ async def resolve_location(
             lat, lng = 19.0760, 72.8777
             acc = 500.0
         else:
-            coords = await geocode_area(area_hint)
+            coords = await geocode_area(area_hint, trace=trace)
             if coords:
                 lat, lng = coords
                 acc = 500.0
 
     # Fetch candidates
     if lat is not None and lng is not None:
-        elements, overpass_source = await fetch_candidates(lat, lng, radius, use_fixture)
+        if trace is not None:
+            trace.append({
+                "step": "query_plan",
+                "ms": 0.0,
+                "detail": "Current broad Overpass lookup",
+                "data": {
+                    "service": "overpass",
+                    "radius_m": radius,
+                    "filters": ['nwr["name"]', 'way["highway"]'],
+                    "landmarks": [lm.get("text") for lm in parsed],
+                },
+            })
+        elements, overpass_source = await fetch_candidates(lat, lng, radius, use_fixture, trace=trace)
     else:
         elements, overpass_source = [], "fixture" if use_fixture else "none"
+
+    if trace is not None:
+        trace.append({
+            "step": "candidate_source",
+            "ms": 0.0,
+            "detail": f"{overpass_source}: {len(elements)} source element(s)",
+            "data": {
+                "source": overpass_source,
+                "candidate_element_count": len(elements),
+                "fixture_notice": overpass_source == "fixture" and not use_fixture,
+                "demo_mode": bool(use_fixture),
+            },
+        })
 
     road_ways = _road_ways(elements)
 
@@ -265,6 +305,12 @@ async def resolve_location(
                     "lng": pos[1],
                     "score": round(0.75 * nearness + 0.25, 3),
                     "fuzzy": 0.75,
+                    "score_components": {
+                        "name_similarity": 0.75,
+                        "category_match": True,
+                        "proximity": round(nearness, 4),
+                        "distance_m": round(dist, 1),
+                    },
                     "source": "category_colour",
                     "elem": elem,
                 })
@@ -279,8 +325,9 @@ async def resolve_location(
 
                 fuzzy = _fuzzy_score(query, cnames)
                 score = fuzzy
+                category_match = _matches_category(elem.get("tags", {}), category)
 
-                if _matches_category(elem.get("tags", {}), category):
+                if category_match:
                     score = min(1.0, score + 0.15)
 
                 if lat is not None and lng is not None:
@@ -301,6 +348,15 @@ async def resolve_location(
                         "dist_m": dist,
                         "score": score,
                         "fuzzy": fuzzy,
+                        "score_components": {
+                            "name_similarity": round(fuzzy, 4),
+                            "category_match": category_match,
+                            "category_boost": 0.15 if category_match else 0.0,
+                            "proximity": round(nearness, 4) if lat is not None else None,
+                            "proximity_scale_m": round(prox_decay, 1) if lat is not None else None,
+                            "distance_m": round(dist, 1),
+                            "combined_score": round(score, 4),
+                        },
                         "source": "osm",
                         "elem": elem,
                     })
@@ -308,7 +364,7 @@ async def resolve_location(
         # Name-biased Photon fallback if nothing matched locally; widen 3 km -> 10 km if needed
         if not scored and not is_colour_only and not use_fixture:
             for step_r in dict.fromkeys([radius, 3000, 10000]):
-                photon_elems = await search_photon(query, lat=lat, lng=lng, radius_m=step_r, limit=6)
+                photon_elems = await search_photon(query, lat=lat, lng=lng, radius_m=step_r, limit=6, trace=trace)
                 for elem in photon_elems:
                     cnames = _candidate_names(elem)
                     pos = _candidate_lat_lng(elem)
@@ -326,6 +382,15 @@ async def resolve_location(
                         "dist_m": dist,
                         "score": 0.70 * fuzzy + 0.30 * nearness,
                         "fuzzy": fuzzy,
+                        "score_components": {
+                            "name_similarity": round(fuzzy, 4),
+                            "category_match": _matches_category(elem.get("tags", {}), category),
+                            "category_boost": 0.0,
+                            "proximity": round(nearness, 4),
+                            "proximity_scale_m": round(prox_decay, 1),
+                            "distance_m": round(dist, 1),
+                            "combined_score": round(0.70 * fuzzy + 0.30 * nearness, 4),
+                        },
                         "source": "photon",
                         "elem": elem,
                     })
@@ -343,6 +408,13 @@ async def resolve_location(
                     "lng": ma["lng"],
                     "score": mscore,
                     "fuzzy": fuzzy,
+                    "score_components": {
+                        "name_similarity": round(fuzzy, 4),
+                        "category_match": None,
+                        "category_boost": 0.0,
+                        "proximity": None,
+                        "combined_score": round(mscore, 4),
+                    },
                     "source": "memory",
                     "elem": {"tags": {}},
                 })
@@ -356,17 +428,63 @@ async def resolve_location(
         scored.sort(key=lambda x: (x["score"], -x.get("dist_m", 0.0)), reverse=True)
         top = scored[:5]
 
+        if trace is not None:
+            trace.append({
+                "step": "candidate_ranking",
+                "ms": 0.0,
+                "detail": f"{len(scored)} candidate(s) scored for {query}",
+                "data": {
+                    "query": query,
+                    "category": category,
+                    "candidates": [
+                        {
+                            "name": c["name"],
+                            "lat": c["lat"],
+                            "lng": c["lng"],
+                            "source": c["source"],
+                            "score": round(c["score"], 4),
+                            "score_components": c.get("score_components", {}),
+                        }
+                        for c in scored
+                    ],
+                },
+            })
+
         # Check disambiguation: top 2 within 0.08 score and > 100 m apart
         if len(top) >= 2 and abs(top[0]["score"] - top[1]["score"]) < 0.08:
             dist_apart = haversine(top[0]["lat"], top[0]["lng"], top[1]["lat"], top[1]["lng"])
             if dist_apart > 100.0:
+                if trace is not None:
+                    trace.append({
+                        "step": "chosen_candidate",
+                        "ms": 0.0,
+                        "detail": "asking customer to disambiguate",
+                        "data": {"candidates": [top[0], top[1]], "distance_apart_m": round(dist_apart, 1)},
+                    })
                 return _disambiguation_response(lm, top[:2], road_ways, lang)
 
         best = top[0] if top else None
+        if trace is not None:
+            trace.append({
+                "step": "chosen_candidate",
+                "ms": 0.0,
+                "detail": best["name"] if best else "none",
+                "data": {
+                    "landmark": query,
+                    "chosen": {
+                        "name": best["name"],
+                        "lat": best["lat"],
+                        "lng": best["lng"],
+                        "score": round(best["score"], 4),
+                        "score_components": best.get("score_components", {}),
+                    } if best else None,
+                },
+            })
         matched_landmarks.append({
             "landmark": lm,
             "best": best,
             "top": top[:3],
+            "considered": scored,
         })
 
     # Generate hypothesis lists per matched landmark (at most 3 landmarks → ≤ 8 combos)
@@ -450,13 +568,16 @@ async def resolve_location(
 
     candidates_out = []
     for ml in matched_landmarks:
-        for c in ml["top"]:
+        for c in ml.get("considered", ml["top"]):
             candidates_out.append({
                 "name": c["name"],
                 "lat": c["lat"],
                 "lng": c["lng"],
                 "score": round(c["score"], 3),
                 "source": c["source"],
+                "distance_m": round(c.get("dist_m", 0.0), 1),
+                "score_components": c.get("score_components", {}),
+                "chosen": c is ml.get("best"),
             })
 
     constraints_out = [
@@ -484,14 +605,49 @@ async def resolve_location(
     else:
         status = "ok" if confidence >= threshold else "low_confidence"
 
+    chosen_candidate = next(
+        (ml["best"] for ml in matched_landmarks if ml.get("best")),
+        None,
+    )
+    relation_phrase = ", ".join(
+        f"{ml['landmark']['text']} {ml['landmark']['relation']}"
+        for ml in matched_landmarks if ml.get("best")
+    )
+    if trace is not None:
+        trace.append({
+            "step": "final_pin",
+            "ms": 0.0,
+            "detail": f"{status}: {pin_lat:.6f}, {pin_lng:.6f}",
+            "data": {
+                "pin": {"lat": pin_lat, "lng": pin_lng, "radius_m": radius_m},
+                "digipin": digipin,
+                "confidence": confidence,
+                "chosen_candidate": {
+                    "name": chosen_candidate["name"],
+                    "lat": chosen_candidate["lat"],
+                    "lng": chosen_candidate["lng"],
+                    "score": round(chosen_candidate["score"], 4),
+                } if chosen_candidate else None,
+                "relation_phrase": relation_phrase,
+            },
+        })
+
     return {
         "status": status,
         "pin": {"lat": pin_lat, "lng": pin_lng, "radius_m": radius_m},
         "digipin": digipin,
         "confidence": confidence,
         "parsed": parsed,
-        "candidates": candidates_out[:10],
+        "candidates": candidates_out,
         "constraints": constraints_out,
+        "chosen_candidate": ({
+            "name": chosen_candidate["name"],
+            "lat": chosen_candidate["lat"],
+            "lng": chosen_candidate["lng"],
+            "score": round(chosen_candidate["score"], 4),
+            "source": chosen_candidate["source"],
+        } if chosen_candidate else None),
+        "relation_phrase": relation_phrase,
         "readback": {"text": readback_text, "lang": lang, "roman": readback_roman},
         "overpass_source": overpass_source,
     }
@@ -559,5 +715,5 @@ def _disambiguation_response(
                 {"label": f"2. {top2[1]['name']} ({lbl2})", "lat": top2[1]["lat"], "lng": top2[1]["lng"]},
             ],
         },
-        "overpass_source": "fixture",
+        "overpass_source": top2[0].get("source", "live"),
     }
