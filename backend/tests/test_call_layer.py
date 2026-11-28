@@ -319,7 +319,7 @@ async def test_axis_bank_phrase_selects_nearest_customer_branch(monkeypatch):
         "tags": {"name": "Axis Bank", "amenity": "bank", "addr:street": "South Road"},
     }
 
-    async def fake_fetch_candidates(lat, lng, radius, name_query, category_tags, use_fixture=False, trace=None):
+    async def fake_fetch_candidates(lat, lng, radius, name_query, category_tags, use_fixture=False, trace=None, deadline=None):
         if trace is not None:
             trace.append({
                 "step": "query",

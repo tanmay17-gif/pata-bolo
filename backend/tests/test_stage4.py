@@ -162,9 +162,10 @@ class TestOverpassCircuitBreakerFallback:
         from backend.app.circuit_breaker import get_breaker
 
         overpass._cache.clear()
-        b = get_breaker("overpass")
-        b.failures = 0
-        b.open_until = 0.0
+        breakers = [get_breaker(f"overpass:{url}") for url in overpass._overpass_mirrors()]
+        for breaker in breakers:
+            breaker.failures = 0
+            breaker.open_until = 0.0
 
         with patch("backend.app.overpass.httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
             mock_post.side_effect = Exception("Network blocked")
@@ -172,9 +173,10 @@ class TestOverpassCircuitBreakerFallback:
                 elems, src = await overpass.fetch_candidates(19.076, 72.8777, use_fixture=False)
                 assert src == "unavailable"
                 assert elems == []
-            assert b.is_open()
+            assert all(breaker.is_open() for breaker in breakers)
         # Reset breaker for subsequent tests
-        b.record_success()
+        for breaker in breakers:
+            breaker.record_success()
 
     def test_landmark_query_filters_name_fields_and_category_without_result_cap(self):
         from backend.app.overpass import _landmark_query

@@ -10,6 +10,7 @@ Steps:
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import math
 import re
@@ -24,6 +25,7 @@ from indic_transliteration.sanscript import (
 from rapidfuzz import fuzz
 
 from backend.app.digipin_util import encode_digipin, format_digipin
+from backend.app.deadline import Deadline
 from backend.app.geo import (
     compute_residual,
     constraint_hypotheses,
@@ -276,6 +278,7 @@ async def resolve_location(
     area_hint: Optional[str],
     use_fixture: bool,
     trace: Optional[list[dict[str, Any]]] = None,
+    deadline: Optional[Deadline] = None,
 ) -> dict:
     """Resolve each spoken landmark against nearby, category-filtered live OSM data."""
     if trace is not None:
@@ -333,7 +336,7 @@ async def resolve_location(
                     "data": {"source": "fixture", "element_count": len(fixture_points)},
                 })
     elif lat is None and area_hint:
-        coords = await geocode_area(area_hint, trace=trace)
+        coords = await geocode_area(area_hint, trace=trace, deadline=deadline)
         if coords:
             lat, lng = coords
             acc = 500.0
@@ -434,72 +437,63 @@ async def resolve_location(
         query_text = name_query or None
         category_tags = _category_tags(category)
 
-        radii = [scaled_radius] if use_fixture else list(dict.fromkeys([500, scaled_radius]))
-        for search_radius in radii:
-            used_radius = search_radius
-            if trace is not None:
-                trace.append({
-                    "step": "query_plan",
-                    "ms": 0.0,
-                    "detail": f"Overpass landmark lookup {landmark_index + 1}",
-                    "data": {
-                        "service": "overpass",
-                        "radius_m": search_radius,
-                        "name_query": name_query,
-                        "category": category,
-                        "category_tags": category_tags,
-                    },
-                })
-            elements, source = await fetch_landmark_candidates(
-                lat,
-                lng,
-                search_radius,
-                name_query,
-                category_tags,
-                use_fixture=use_fixture,
-                trace=trace,
-            )
-            sources_seen.append(source)
-            roads = _road_ways(elements)
-            entrances = [elem for elem in elements if elem.get("tags", {}).get("entrance")]
-            scored = score_elements(
-                elements, source, search_radius, query_text, category, hints, roads, entrances,
-            )
-            if scored:
-                selected_road_ways = roads
-                break
-
-        # Try biased name search when local map data has no usable match.
+        used_radius = scaled_radius
+        if trace is not None:
+            trace.append({
+                "step": "query_plan",
+                "ms": 0.0,
+                "detail": f"Parallel landmark lookup {landmark_index + 1}",
+                "data": {
+                    "service": "overpass",
+                    "radius_m": used_radius,
+                    "name_query": name_query,
+                    "category": category,
+                    "category_tags": category_tags,
+                    "parallel_sources": ["overpass", "photon", "nominatim"] if not use_fixture else ["fixture"],
+                },
+            })
+        overpass_args = {
+            "use_fixture": use_fixture,
+            "trace": trace,
+        }
+        if deadline is not None:
+            overpass_args["deadline"] = deadline
+        lookup_tasks = [
+            ("overpass", fetch_landmark_candidates(
+                lat, lng, used_radius, name_query, category_tags, **overpass_args,
+            )),
+        ]
         fallback_query = name_query or spoken_text
-        if not scored and fallback_query and not use_fixture:
-            for service, search_fn in (
-                ("photon", search_photon),
-                ("nominatim", search_nominatim),
-            ):
-                for search_radius in (3000, 10000):
-                    external = await search_fn(
-                        fallback_query,
-                        lat=lat,
-                        lng=lng,
-                        radius_m=search_radius,
-                        **({"limit": 50} if service == "photon" else {}),
-                        trace=trace,
-                    )
-                    sources_seen.append(service)
-                    scored = score_elements(
-                        external,
-                        service,
-                        search_radius,
-                        query_text,
-                        category,
-                        hints,
-                        [],
-                        [],
-                    )
-                    if scored:
-                        break
-                if scored:
-                    break
+        if fallback_query and not use_fixture:
+            search_args = {"lat": lat, "lng": lng, "radius_m": 3000, "trace": trace}
+            if deadline is not None:
+                search_args["deadline"] = deadline
+            lookup_tasks.extend([
+                ("photon", search_photon(fallback_query, limit=50, **search_args)),
+                ("nominatim", search_nominatim(fallback_query, **search_args)),
+            ])
+
+        lookup_results = await asyncio.gather(
+            *(task for _, task in lookup_tasks),
+            return_exceptions=True,
+        )
+        for (service, _), result in zip(lookup_tasks, lookup_results):
+            if service == "overpass" and not isinstance(result, BaseException):
+                elements, source = result
+            elif service == "overpass":
+                elements, source = [], "unavailable"
+            else:
+                elements = result if isinstance(result, list) else []
+                source = service
+            sources_seen.append(source)
+            roads = _road_ways(elements) if service == "overpass" else []
+            entrances = [elem for elem in elements if elem.get("tags", {}).get("entrance")] if service == "overpass" else []
+            source_scored = score_elements(
+                elements, source, used_radius, query_text, category, hints, roads, entrances,
+            )
+            scored.extend(source_scored)
+            if source_scored and not selected_road_ways:
+                selected_road_ways = roads
 
         # Confirmed user memory can contribute a nearby place alias.
         alias_query = name_query or spoken_text

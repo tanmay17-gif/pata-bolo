@@ -20,8 +20,9 @@ from typing import Any, Optional
 import httpx
 
 from backend.app.circuit_breaker import get_breaker
-from backend.app.concurrency import acquire_with_timeout, upstream_semaphore
+from backend.app.concurrency import QueueTimeoutError, acquire_with_timeout, overpass_semaphore, upstream_semaphore
 from backend.app.config import settings
+from backend.app.deadline import Deadline
 from backend.app.metrics import metrics
 from backend.app.osm_http import exception_message, request as osm_request, user_agent
 
@@ -110,7 +111,7 @@ def _landmark_query(
     branches.append(f'  node["entrance"](around:{radius},{lat},{lng});')
     branches.append(f'  way["highway"](around:{radius},{lat},{lng});')
     query = "\n".join([
-        "[out:json][timeout:25];",
+        "[out:json][timeout:6];",
         "(",
         *branches,
         ");",
@@ -163,6 +164,136 @@ def _append_query_trace(
     })
 
 
+async def _query_overpass_mirrors(
+    query: str,
+    *,
+    radius: int,
+    filters: Any,
+    trace: Optional[list[dict[str, Any]]] = None,
+    deadline: Optional[Deadline] = None,
+) -> tuple[list[dict], str, Optional[str]]:
+    """Race healthy Overpass endpoints and return the first valid response."""
+    mirrors = _overpass_mirrors()
+    queue: asyncio.Queue = asyncio.Queue()
+    active: list[str] = []
+
+    async def fetch_one(mirror: str) -> None:
+        breaker = get_breaker(f"overpass:{mirror}")
+        started = time.perf_counter()
+        if deadline is not None and deadline.expired:
+            await queue.put({"ok": False, "mirror": mirror, "deadline": True})
+            return
+        if breaker.is_open():
+            await queue.put({"ok": False, "mirror": mirror, "open": True})
+            return
+        try:
+            async with acquire_with_timeout(
+                overpass_semaphore,
+                timeout_s=deadline.timeout_for(3.0) if deadline else 3.0,
+            ):
+                response = await osm_request(
+                    "overpass",
+                    "POST",
+                    mirror,
+                    data={"data": query},
+                    timeout=4.0,
+                    deadline=deadline,
+                )
+            elements = response.json().get("elements", [])
+        except Exception as exc:
+            if not isinstance(exc, QueueTimeoutError):
+                breaker.record_failure()
+                metrics.record_upstream_failure("overpass")
+            status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+            _append_query_trace(
+                trace,
+                service="overpass",
+                radius=radius,
+                filters=filters,
+                count=0,
+                cap_hit=False,
+                timeout=isinstance(exc, (httpx.TimeoutException, TimeoutError, asyncio.TimeoutError)),
+                detail=f"Overpass {mirror} failed: {type(exc).__name__}",
+                elapsed_ms=(time.perf_counter() - started) * 1000,
+                extra={
+                    "mirror": mirror,
+                    "http_status": status,
+                    "error": type(exc).__name__,
+                    "error_message": exception_message(exc),
+                },
+            )
+            await queue.put({"ok": False, "mirror": mirror})
+            return
+
+        breaker.record_success()
+        await queue.put({
+            "ok": True,
+            "mirror": mirror,
+            "elements": elements,
+            "http_status": response.status_code,
+            "elapsed_ms": (time.perf_counter() - started) * 1000,
+        })
+
+    for mirror in mirrors:
+        if get_breaker(f"overpass:{mirror}").is_open():
+            _append_query_trace(
+                trace,
+                service="overpass",
+                radius=radius,
+                filters=filters,
+                count=0,
+                cap_hit=False,
+                timeout=False,
+                source="unavailable",
+                detail=f"Overpass {mirror} circuit open",
+                extra={"mirror": mirror, "circuit_open": True},
+            )
+            continue
+        active.append(mirror)
+
+    if not active:
+        return [], "unavailable", None
+
+    tasks = [asyncio.create_task(fetch_one(mirror)) for mirror in active]
+    winner: Optional[dict[str, Any]] = None
+    try:
+        for _ in active:
+            try:
+                wait = deadline.remaining if deadline else 4.5
+                if wait <= 0:
+                    break
+                outcome = await asyncio.wait_for(queue.get(), timeout=wait)
+            except asyncio.TimeoutError:
+                break
+            if outcome.get("ok"):
+                winner = outcome
+                break
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    if winner is None:
+        return [], "unavailable", None
+
+    elements = winner["elements"]
+    _append_query_trace(
+        trace,
+        service="overpass",
+        radius=radius,
+        filters=filters,
+        count=len(elements),
+        cap_hit=False,
+        timeout=False,
+        source="live",
+        detail=f"Overpass {winner['mirror']} ({len(elements)} elements)",
+        elapsed_ms=winner["elapsed_ms"],
+        extra={"mirror": winner["mirror"], "http_status": winner["http_status"]},
+    )
+    return elements, "live", winner["mirror"]
+
+
 def _load_fixture() -> list[dict]:
     if _FIXTURE_PATH.exists():
         with _FIXTURE_PATH.open(encoding="utf-8") as f:
@@ -179,6 +310,7 @@ def load_fixture_candidates() -> list[dict]:
 async def geocode_area(
     area_hint: str,
     trace: Optional[list[dict[str, Any]]] = None,
+    deadline: Optional[Deadline] = None,
 ) -> Optional[tuple[float, float]]:
     """
     Geocode a spoken area hint via Nominatim.
@@ -222,8 +354,11 @@ async def geocode_area(
 
     try:
         request_started = time.perf_counter()
-        async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-            resp = await osm_request("nominatim", "GET", search_url, params=params, timeout=8.0)
+        async with acquire_with_timeout(
+            upstream_semaphore,
+            timeout_s=deadline.timeout_for(3.0) if deadline else 3.0,
+        ):
+            resp = await osm_request("nominatim", "GET", search_url, params=params, timeout=4.0, deadline=deadline)
             items = resp.json()
             breaker.record_success()
             if items:
@@ -290,6 +425,7 @@ async def fetch_candidates(
     radius: int = 1500,
     use_fixture: bool = False,
     trace: Optional[list[dict[str, Any]]] = None,
+    deadline: Optional[Deadline] = None,
 ) -> tuple[list[dict], str]:
     """
     Returns (elements, source) where source is 'live', 'cached', or 'fixture'.
@@ -338,102 +474,26 @@ async def fetch_candidates(
             return data, "cached"
 
     metrics.record_cache("overpass", False)
-    breaker = get_breaker("overpass")
-    if breaker.is_open():
-        logger.warning("Overpass circuit breaker open; no cached data is available")
-        if trace is not None:
-            trace.append({
-                "step": "query",
-                "ms": 0.0,
-                "detail": "Overpass circuit open; no cached data",
-                "data": {
-                    "service": "overpass",
-                    "radius_m": radius,
-                    "filters": ['nwr["name"]', 'way["highway"]'],
-                    "count_returned": 0,
-                    "cap_hit": False,
-                    "timeout": False,
-                    "source": "unavailable",
-                    "circuit_open": True,
-                },
-            })
-        return [], "unavailable"
-
     query = f"""
-[out:json][timeout:10];
+[out:json][timeout:6];
 (
   nwr["name"](around:{radius},{lat},{lng});
   way["highway"](around:{radius},{lat},{lng});
 );
 out center geom tags 400;
 """
-    for mirror in _overpass_mirrors():
-        request_started = time.perf_counter()
-        try:
-            async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-                resp = await osm_request("overpass", "POST", mirror, data={"data": query}, timeout=10.0)
-                elements = resp.json().get("elements", [])
-                cap_hit = len(elements) >= 400
-                if len(elements) >= 400:
-                    logger.info("Overpass result cap (400) reached at (%.4f, %.4f, r=%d); dense area may be truncated", lat, lng, radius)
-                _cache[key] = (now, elements)
-                breaker.record_success()
-                if trace is not None:
-                    trace.append({
-                        "step": "query",
-                        "ms": round((time.perf_counter() - request_started) * 1000, 1),
-                        "detail": f"Overpass {mirror} ({len(elements)} results)",
-                        "data": {
-                            "service": "overpass",
-                            "mirror": mirror,
-                            "radius_m": radius,
-                            "filters": ['nwr["name"]', 'way["highway"]'],
-                            "count_returned": len(elements),
-                            "cap_hit": cap_hit,
-                            "timeout": False,
-                            "source": "live",
-                        },
-                    })
-                return elements, "live"
-        except Exception as exc:
-            metrics.record_upstream_failure("overpass")
-            logger.warning("Overpass mirror %s failed: %s", mirror, exception_message(exc))
-            if trace is not None:
-                trace.append({
-                    "step": "query",
-                    "ms": round((time.perf_counter() - request_started) * 1000, 1),
-                    "detail": f"Overpass {mirror} failed: {type(exc).__name__}",
-                    "data": {
-                        "service": "overpass",
-                        "mirror": mirror,
-                        "radius_m": radius,
-                        "filters": ['nwr["name"]', 'way["highway"]'],
-                        "count_returned": 0,
-                        "cap_hit": False,
-                        "timeout": isinstance(exc, (httpx.TimeoutException, TimeoutError)),
-                        "error": type(exc).__name__,
-                    },
-                })
-
-    breaker.record_failure()
-    logger.warning("All Overpass mirrors failed; no cached data is available")
-    if trace is not None:
-        trace.append({
-            "step": "query",
-            "ms": 0.0,
-            "detail": "Overpass mirrors failed; no cached data",
-            "data": {
-                "service": "overpass",
-                "radius_m": radius,
-                "filters": ['nwr["name"]', 'way["highway"]'],
-                "count_returned": 0,
-                "cap_hit": False,
-                "timeout": False,
-                "source": "unavailable",
-                "reason": "all Overpass mirrors failed",
-            },
-        })
-    return [], "unavailable"
+    filters = ['nwr["name"]', 'way["highway"]']
+    elements, source, mirror = await _query_overpass_mirrors(
+        query, radius=radius, filters=filters, trace=trace, deadline=deadline,
+    )
+    if source == "live":
+        cap_hit = len(elements) >= 400
+        if cap_hit:
+            logger.info("Overpass result cap (400) reached at (%.4f, %.4f, r=%d); dense area may be truncated", lat, lng, radius)
+        _cache[key] = (now, elements)
+        return elements, source
+    logger.warning("All healthy Overpass mirrors failed; no cached data is available")
+    return [], source
 
 
 async def fetch_landmark_candidates(
@@ -444,6 +504,7 @@ async def fetch_landmark_candidates(
     category_tags: list[dict[str, str]],
     use_fixture: bool = False,
     trace: Optional[list[dict[str, Any]]] = None,
+    deadline: Optional[Deadline] = None,
 ) -> tuple[list[dict], str]:
     """Fetch one landmark's name/category matches plus nearby roads and entrances."""
     query, filters = _landmark_query(lat, lng, radius, name_query, category_tags)
@@ -484,76 +545,13 @@ async def fetch_landmark_candidates(
             return data, "cached"
 
     metrics.record_cache("overpass", False)
-    breaker = get_breaker("overpass")
-    if breaker.is_open():
-        if cached:
-            data = cached[1]
-            _append_query_trace(
-                trace,
-                service="overpass",
-                radius=radius,
-                filters=filters,
-                count=len(data),
-                cap_hit=False,
-                timeout=False,
-                source="cached_stale",
-                detail=f"Overpass circuit open; stale cache ({len(data)} elements)",
-                extra={"circuit_open": True},
-            )
-            return data, "cached"
-        _append_query_trace(
-            trace,
-            service="overpass",
-            radius=radius,
-            filters=filters,
-            count=0,
-            cap_hit=False,
-            timeout=False,
-            source="unavailable",
-            detail="Overpass circuit open; no cached data",
-            extra={"circuit_open": True},
-        )
-        return [], "unavailable"
+    elements, source, mirror = await _query_overpass_mirrors(
+        query, radius=radius, filters=filters, trace=trace, deadline=deadline,
+    )
+    if source == "live":
+        _cache[key] = (time.time(), elements)
+        return elements, source
 
-    for mirror in _overpass_mirrors():
-        request_started = time.perf_counter()
-        try:
-            async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-                resp = await osm_request("overpass", "POST", mirror, data={"data": query}, timeout=25.0)
-                elements = resp.json().get("elements", [])
-                _cache[key] = (time.time(), elements)
-                breaker.record_success()
-                _append_query_trace(
-                    trace,
-                    service="overpass",
-                    radius=radius,
-                    filters=filters,
-                    count=len(elements),
-                    cap_hit=False,
-                    timeout=False,
-                    source="live",
-                    detail=f"Overpass {mirror} ({len(elements)} elements)",
-                    elapsed_ms=(time.perf_counter() - request_started) * 1000,
-                    extra={"mirror": mirror},
-                )
-                return elements, "live"
-        except Exception as exc:
-            metrics.record_upstream_failure("overpass")
-            logger.warning("Overpass landmark query %s failed: %s", mirror, exception_message(exc))
-            _append_query_trace(
-                trace,
-                service="overpass",
-                radius=radius,
-                filters=filters,
-                count=0,
-                cap_hit=False,
-                timeout=isinstance(exc, (httpx.TimeoutException, TimeoutError)),
-                detail=f"Overpass {mirror} failed: {type(exc).__name__}",
-                elapsed_ms=(time.perf_counter() - request_started) * 1000,
-                extra={"mirror": mirror, "error": type(exc).__name__},
-            )
-
-    breaker.record_failure()
     if cached:
         data = cached[1]
         _append_query_trace(
@@ -569,19 +567,7 @@ async def fetch_landmark_candidates(
         )
         return data, "cached"
 
-    _append_query_trace(
-        trace,
-        service="overpass",
-        radius=radius,
-        filters=filters,
-        count=0,
-        cap_hit=False,
-        timeout=False,
-        source="unavailable",
-        detail="all Overpass mirrors failed; no cached data",
-        extra={"reason": "all Overpass mirrors failed"},
-    )
-    return [], "unavailable"
+    return [], source
 
 
 async def search_photon(
@@ -591,6 +577,7 @@ async def search_photon(
     radius_m: int = 3000,
     limit: int = 6,
     trace: Optional[list[dict[str, Any]]] = None,
+    deadline: Optional[Deadline] = None,
 ) -> list[dict]:
     """
     Name-biased OSM search via Photon (photon.komoot.io).
@@ -629,8 +616,11 @@ async def search_photon(
 
     request_started = time.perf_counter()
     try:
-        async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-            resp = await osm_request("photon", "GET", "https://photon.komoot.io/api/", params=params, timeout=5.0)
+        async with acquire_with_timeout(
+            upstream_semaphore,
+            timeout_s=deadline.timeout_for(3.0) if deadline else 3.0,
+        ):
+            resp = await osm_request("photon", "GET", "https://photon.komoot.io/api/", params=params, timeout=4.0, deadline=deadline)
             features = resp.json().get("features", [])
     except Exception as exc:
         logger.warning("Photon search failed for %r: %s", q, exception_message(exc))
@@ -704,6 +694,7 @@ async def search_nominatim(
     lng: Optional[float] = None,
     radius_m: int = 3000,
     trace: Optional[list[dict[str, Any]]] = None,
+    deadline: Optional[Deadline] = None,
 ) -> list[dict]:
     """Location-biased Nominatim fallback, cached and limited to one request/second."""
     q = query.strip()
@@ -736,8 +727,11 @@ async def search_nominatim(
     search_url = f"{nominatim_base}/search" if not nominatim_base.endswith("/search") else nominatim_base
     request_started = time.perf_counter()
     try:
-        async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-            response = await osm_request("nominatim", "GET", search_url, params=params, timeout=8.0)
+        async with acquire_with_timeout(
+            upstream_semaphore,
+            timeout_s=deadline.timeout_for(3.0) if deadline else 3.0,
+        ):
+            response = await osm_request("nominatim", "GET", search_url, params=params, timeout=4.0, deadline=deadline)
             items = response.json()
     except Exception as exc:
         _append_query_trace(

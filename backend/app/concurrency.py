@@ -19,6 +19,7 @@ class QueueTimeoutError(Exception):
 stt_semaphore = asyncio.Semaphore(2)
 tts_semaphore = asyncio.Semaphore(2)
 upstream_semaphore = asyncio.Semaphore(2)
+overpass_semaphore = asyncio.Semaphore(6)
 
 
 @asynccontextmanager

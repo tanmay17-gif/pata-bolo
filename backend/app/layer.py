@@ -8,6 +8,7 @@ Reuses parser, resolver, guidance, memory, readback, and template-based translat
 from __future__ import annotations
 
 import json
+import asyncio
 import logging
 import re
 import time
@@ -20,6 +21,7 @@ from pydantic import BaseModel, ValidationError
 
 from backend.app.call_state import CallState
 from backend.app.config import settings
+from backend.app.deadline import Deadline
 from backend.app.geo import haversine
 from backend.app.guidance import get_guidance
 from backend.app.memory import upsert_alias
@@ -271,6 +273,7 @@ async def _guide_to_resolved_pin(
     pin: dict[str, Any],
     customer_phrase: str,
     use_fixture: bool,
+    deadline: Optional[Deadline] = None,
 ) -> dict[str, Any]:
     """Build route guidance from the driver's actual fix or provide a link-ready cue."""
     if state.driver_pos:
@@ -282,6 +285,7 @@ async def _guide_to_resolved_pin(
             lang=state.driver_lang,
             customer_phrase=customer_phrase,
             use_fixture=use_fixture,
+            deadline=deadline,
         )
     cue = _LOCATION_LINK_READY.get(state.driver_lang, _LOCATION_LINK_READY["en"])
     return {
@@ -338,12 +342,14 @@ async def process_utterance(
     gps: Optional[dict[str, float]] = None,
     driver_pos: Optional[dict[str, float]] = None,
     use_fixture: Optional[bool] = None,
+    deadline: Optional[Deadline] = None,
 ) -> dict[str, Any]:
     """
     Process a single utterance in a simulated call and return intent, entities,
     status, actions, and step-by-step trace timings.
     """
     state.touch()
+    deadline = deadline or Deadline.after(8.0)
     if driver_pos:
         state.driver_pos = driver_pos
 
@@ -381,7 +387,14 @@ async def process_utterance(
         state.awaiting_customer_location = False
     used_llm = False
     if intent == "OTHER" and settings.has_llm:
-        llm_intent, llm_entities = await _llm_classify_intent(text, lang, speaker)
+        try:
+            llm_timeout = deadline.timeout_for(4.0)
+            llm_intent, llm_entities = await asyncio.wait_for(
+                _llm_classify_intent(text, lang, speaker),
+                timeout=llm_timeout,
+            )
+        except asyncio.TimeoutError:
+            llm_intent, llm_entities = "OTHER", {}
         if llm_intent != "OTHER":
             intent, entities = llm_intent, llm_entities
             used_llm = True
@@ -452,6 +465,7 @@ async def process_utterance(
             area_hint=None,
             use_fixture=fixture_flag,
             trace=trace,
+            deadline=deadline,
         )
         res_ms = round((time.perf_counter() - t_res) * 1000, 1)
 
@@ -489,7 +503,7 @@ async def process_utterance(
 
         if result_status in ("ok", "low_confidence") and resolved_pin:
             t_tr = time.perf_counter()
-            guide = await _guide_to_resolved_pin(state, resolved_pin, text, fixture_flag)
+            guide = await _guide_to_resolved_pin(state, resolved_pin, text, fixture_flag, deadline)
             tr_ms = round((time.perf_counter() - t_tr) * 1000, 1)
             trace.append({
                 "step": "translation",
@@ -658,6 +672,7 @@ async def process_utterance(
             if not guide:
                 guide = await _guide_to_resolved_pin(
                     state, state.pin, state.customer_phrase, fixture_flag,
+                    deadline,
                 )
                 state.last_guidance = guide
             notify_payload = _build_notify_payload(state, guide)
@@ -830,6 +845,7 @@ async def process_utterance(
             if not state.last_guidance:
                 state.last_guidance = await _guide_to_resolved_pin(
                     state, state.pin, pending.get("customer_phrase", state.customer_phrase), fixture_flag,
+                    deadline,
                 )
             state.pending_resolution = None
             pin_out = state.pin

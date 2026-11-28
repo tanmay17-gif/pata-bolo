@@ -11,13 +11,13 @@ import logging
 import time
 from typing import Optional
 
-import httpx
-
 from backend.app.circuit_breaker import get_breaker
 from backend.app.concurrency import acquire_with_timeout, upstream_semaphore
 from backend.app.config import settings
+from backend.app.deadline import Deadline
 from backend.app.geo import bearing, haversine
 from backend.app.metrics import metrics
+from backend.app.osm_http import exception_message, request as osm_request
 from backend.app.overpass import fetch_candidates
 
 logger = logging.getLogger(__name__)
@@ -200,12 +200,16 @@ async def get_guidance(
     lang: str = "hi",
     customer_phrase: Optional[str] = None,
     use_fixture: bool = False,
+    deadline: Optional[Deadline] = None,
 ) -> dict:
     # Fetch nearby landmarks around destination / midpoint
     mid_lat = (from_lat + to_lat) / 2
     mid_lng = (from_lng + to_lng) / 2
     route_span = max(800, min(3000, int(haversine(from_lat, from_lng, to_lat, to_lng))))
-    elements, _ = await fetch_candidates(mid_lat, mid_lng, route_span, use_fixture=use_fixture)
+    fetch_args = {"use_fixture": use_fixture}
+    if deadline is not None:
+        fetch_args["deadline"] = deadline
+    elements, _ = await fetch_candidates(mid_lat, mid_lng, route_span, **fetch_args)
 
     if not use_fixture:
         cache_key = hashlib.md5(
@@ -228,15 +232,9 @@ async def get_guidance(
                     f"{from_lng},{from_lat};{to_lng},{to_lat}"
                     "?steps=true&geometries=geojson&overview=full"
                 )
-                email = settings.contact_email or settings.nominatim_email or "patabolo@example.com"
                 async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-                    async with httpx.AsyncClient(
-                        timeout=10.0,
-                        headers={"User-Agent": f"PataBolo/2.0 ({email})"},
-                    ) as client:
-                        resp = await client.get(url)
-                        resp.raise_for_status()
-                        data = resp.json()
+                    resp = await osm_request("osrm", "GET", url, timeout=4.0, deadline=deadline)
+                    data = resp.json()
 
                 breaker.record_success()
                 route = data["routes"][0]
@@ -267,7 +265,7 @@ async def get_guidance(
             except Exception as exc:
                 breaker.record_failure()
                 metrics.record_upstream_failure("osrm")
-                logger.warning("OSRM failed, falling back to straight-line + landmarks: %s", exc)
+                logger.warning("OSRM failed, falling back to straight-line + landmarks: %s", exception_message(exc))
 
     # Fallback (or offline fixture mode): build bearing cue + intermediate landmarks along corridor
     dist = int(haversine(from_lat, from_lng, to_lat, to_lng))

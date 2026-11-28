@@ -10,6 +10,7 @@ from typing import Any, Optional
 import httpx
 
 from backend.app.config import settings
+from backend.app.deadline import Deadline
 
 logger = logging.getLogger(__name__)
 _RATE_LIMITED_SERVICES = {"nominatim", "photon"}
@@ -42,7 +43,7 @@ def exception_message(exc: BaseException) -> str:
     return str(exc).strip() or type(exc).__name__
 
 
-async def _throttle(service: str) -> None:
+async def _throttle(service: str, deadline: Optional[Deadline] = None) -> None:
     if service not in _RATE_LIMITED_SERVICES:
         return
 
@@ -56,7 +57,11 @@ async def _throttle(service: str) -> None:
         elapsed = time.monotonic() - state["last_request"].get(service, 0.0)
         wait = _MIN_INTERVAL_SECONDS - elapsed
         if wait > 0:
+            if deadline is not None:
+                wait = min(wait, deadline.timeout_for(wait))
             await asyncio.sleep(wait)
+            if deadline is not None and deadline.expired:
+                raise asyncio.TimeoutError("utterance deadline expired during service throttle")
         state["last_request"][service] = time.monotonic()
 
 
@@ -68,9 +73,13 @@ async def request(
     params: Optional[dict[str, Any]] = None,
     data: Any = None,
     timeout: float = 4.0,
+    deadline: Optional[Deadline] = None,
 ) -> httpx.Response:
     """Issue one OSM-family request with shared headers and service policy."""
-    await _throttle(service)
+    await _throttle(service, deadline)
+    effective_timeout = min(timeout, 4.0)
+    if deadline is not None:
+        effective_timeout = deadline.timeout_for(effective_timeout)
     request_params = dict(params or {})
     if service == "nominatim":
         email = settings.nominatim_email.strip() or settings.contact_email.strip()
@@ -78,20 +87,24 @@ async def request(
             request_params.setdefault("email", email)
 
     async with httpx.AsyncClient(
-        timeout=timeout,
+        timeout=effective_timeout,
         headers=_headers(),
         http2=False,
     ) as client:
         if method.upper() == "GET":
-            response = await client.get(url, params=request_params or None)
+            response = await asyncio.wait_for(
+                client.get(url, params=request_params or None),
+                timeout=effective_timeout,
+            )
         elif method.upper() == "POST":
-            response = await client.post(url, params=request_params or None, data=data)
+            response = await asyncio.wait_for(
+                client.post(url, params=request_params or None, data=data),
+                timeout=effective_timeout,
+            )
         else:
-            response = await client.request(
-                method,
-                url,
-                params=request_params or None,
-                data=data,
+            response = await asyncio.wait_for(
+                client.request(method, url, params=request_params or None, data=data),
+                timeout=effective_timeout,
             )
 
     if response.is_error:

@@ -1,14 +1,17 @@
 """Call Layer endpoints – simulated call state and utterance mediation."""
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
+import time
 from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.call_state import create_call, get_call
+from backend.app.deadline import Deadline
 from backend.app.layer import process_utterance
 
 router = APIRouter()
@@ -63,15 +66,43 @@ async def call_utterance(call_id: str, req: UtteranceRequest) -> dict:
     if req.gps and not (2.5 <= req.gps.lat <= 38.5 and 63.5 <= req.gps.lng <= 99.5):
         raise HTTPException(status_code=400, detail="Location outside India bounds")
 
-    return await process_utterance(
-        state=state,
-        speaker=req.speaker,
-        text=req.text,
-        lang=req.lang,
-        gps=req.gps.model_dump() if req.gps else None,
-        driver_pos=req.driver_pos.model_dump() if req.driver_pos else None,
-        use_fixture=req.use_fixture,
-    )
+    deadline = Deadline.after(8.0)
+    started = time.perf_counter()
+    try:
+        return await asyncio.wait_for(
+            process_utterance(
+                state=state,
+                speaker=req.speaker,
+                text=req.text,
+                lang=req.lang,
+                gps=req.gps.model_dump() if req.gps else None,
+                driver_pos=req.driver_pos.model_dump() if req.driver_pos else None,
+                use_fixture=req.use_fixture,
+                deadline=deadline,
+            ),
+            timeout=8.7,
+        )
+    except asyncio.TimeoutError:
+        state.touch()
+        return {
+            "call_id": state.call_id,
+            "intent": "OTHER",
+            "entities": {},
+            "status": "slow_source",
+            "pin": state.pin,
+            "digipin": state.digipin,
+            "confidence": state.confidence,
+            "candidates": [],
+            "constraints": [],
+            "actions": [],
+            "trace": [{
+                "step": "deadline",
+                "ms": round((time.perf_counter() - started) * 1000, 1),
+                "detail": "Utterance stopped at the 8 s resolution budget",
+                "data": {"status": "slow_source", "budget_ms": 8000},
+            }],
+            "using_demo_data": False,
+        }
 
 
 @router.get("/call-script")
