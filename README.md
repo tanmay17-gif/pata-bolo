@@ -87,6 +87,25 @@ See [THIRD_PARTY.md](THIRD_PARTY.md) for full attributions.
 
 ---
 
+### Call-layer resolver live check — 28 Nov 2026
+
+Measured in the current checkout at the device's live GPS fix (±35 m). The landmark name and coordinates are omitted from this repository trace. The call returned in **4,028 ms**. No neighborhood tile was warm: the public Overpass endpoint returned HTTP 502 (capacity), and its two mirrors timed out. Photon and Nominatim returned candidates; because the match remained low-confidence, the app asked the customer to choose on the map or from real nearby options and did not send a final pin.
+
+| Trace step | ms | Result |
+|---|---:|---|
+| Intent classification | 7.3 | Rule match: `LOCATE_CUSTOMER` |
+| Local neighborhood index | 1.7 | No warm tile |
+| Overpass primary | 979.4 | HTTP 502; capacity response |
+| Nominatim | 1,511.1 | HTTP 200; 4 candidates |
+| Photon | 1,640.5 | HTTP 200; 2 candidates |
+| Overpass mirror 1 | 4,004.3 | Timed out |
+| Overpass mirror 2 | 4,004.0 | Timed out |
+| Candidate ranking | 0.2 | 3 candidates, Photon and Nominatim |
+| Resolver total | 4,018.9 | Low-confidence result withheld for customer selection |
+| Utterance endpoint | 4,028 | HTTP 200 |
+
+Upstream timings overlap because sources run concurrently, so they do not sum to the endpoint duration. The target is under 3 s with a warm neighborhood index; that path could not be measured in this run because Overpass did not populate the cache. The live cold run stayed under the 8 s resolver budget. A separate mocked regression checks that a call returns with a status when every upstream hangs.
+
 ## Optional keys table
 
 None required. Copy `.env.example` to `.env` only if you want optional enhancements:
@@ -205,7 +224,7 @@ The refresh stores raw Photon responses under the git-ignored `.cache/resolver_e
 - Browser STT works best on Chrome/Android; weaker on whispers and some dialects. Typed fallback always available.
 - Tamil and Marathi TTS voices vary by device; text is always displayed as a fallback.
 - OSM coverage is thin in some areas; app shows confidence and always reads back.
-- OSRM demo and Overpass are best-effort public services; fixture fallback activates automatically.
+- Public Overpass, Nominatim, and Photon services are best-effort and may return capacity errors, block requests, or time out. Production deployments should self-host Overpass or Nominatim, or use a regional OSM extract; fixture data is reserved for explicit demo mode.
 - **The emergency screen is not connected to any official emergency system. Always call 112 directly.**
 - Marathi and Tamil strings need native-speaker review before final submission.
 - Server STT/TTS only available when `sherpa-onnx` is installable on the platform (linux/amd64, linux/arm64).
