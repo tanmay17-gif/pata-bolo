@@ -1,6 +1,7 @@
 // Whisper mode & Web Audio 16 kHz WAV capture
 // Includes: 80 Hz high-pass filter, DynamicsCompressor, gain normalisation (-3 dBFS),
-// real input level metering, and energy-based end-of-speech (1.2 s silence, max 12 s).
+// real input level metering, and energy-based end-of-speech (0.7 s silence, 1.2 s while the
+// utterance is still shorter than 0.8 s of speech; max 12 s).
 
 export interface WhisperStream {
   stream: MediaStream;
@@ -51,6 +52,19 @@ export interface RecorderOptions {
   onSilenceEnd?: (wavBlob: Blob) => void;
   maxDurationMs?: number;
   silenceDurationMs?: number;
+}
+
+/** Silence end-point defaults (ms). */
+export const SILENCE_MS = 700;
+export const SHORT_START_SILENCE_MS = 1200;
+export const SHORT_START_SPEECH_MS = 800;
+
+/**
+ * Silence needed before ending the utterance. People often pause after a short start
+ * ("Main... Hari Sweets ke saamne"), so keep the longer wait until 800 ms of speech.
+ */
+export function requiredSilenceMs(speechMs: number, baseMs: number = SILENCE_MS): number {
+  return speechMs < SHORT_START_SPEECH_MS ? Math.max(baseMs, SHORT_START_SILENCE_MS) : baseMs;
 }
 
 export interface AudioRecorderHandle {
@@ -202,7 +216,8 @@ export async function startAudioRecorder(opts: RecorderOptions): Promise<AudioRe
   const startedAt = performance.now();
 
   const silenceThreshold = opts.whisper ? 0.012 : 0.025;
-  const silenceMs = opts.silenceDurationMs ?? 1200;
+  const baseSilenceMs = opts.silenceDurationMs ?? SILENCE_MS;
+  let speechMs = 0;
   const maxMs = opts.maxDurationMs ?? 12000;
 
   // Mute sink to avoid feedback
@@ -242,12 +257,13 @@ export async function startAudioRecorder(opts: RecorderOptions): Promise<AudioRe
     if (rms > silenceThreshold) {
       hasSpoken = true;
       lastSpeechAt = now;
+      speechMs += (input.length / ctx.sampleRate) * 1000;
     }
 
     const elapsed = now - startedAt;
     const silenceElapsed = now - lastSpeechAt;
 
-    if (elapsed >= maxMs || (hasSpoken && silenceElapsed >= silenceMs)) {
+    if (elapsed >= maxMs || (hasSpoken && silenceElapsed >= requiredSilenceMs(speechMs, baseSilenceMs))) {
       finishAndEncode().then(blob => opts.onSilenceEnd?.(blob)).catch(() => {});
     }
   };

@@ -32,6 +32,10 @@ from backend.app.resolver import resolve_location
 
 logger = logging.getLogger(__name__)
 
+# Fixes worse than this (desktop Wi-Fi/IP geolocation) are treated as coarse:
+# usable to centre a wide search, never stored over a precise phone fix.
+_MAX_USEFUL_GPS_ACC_M = 1000.0
+
 _LEXICON_PATH = Path(__file__).parent / "lexicon.json"
 with _LEXICON_PATH.open(encoding="utf-8") as _f:
     _LEXICON: dict = json.load(_f)
@@ -284,7 +288,31 @@ async def _guide_to_resolved_pin(
     deadline: Optional[Deadline] = None,
     trace: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
-    """Build route guidance from the driver's actual fix or provide a link-ready cue."""
+    """Build route guidance from the driver's actual fix or provide a link-ready cue.
+
+    Live routing (OSRM) is a public best-effort service and is not needed to show
+    the pin, so it runs in the background: the driver gets the pin and a cue now,
+    and the turn-by-turn route arrives over the call's event stream.
+    """
+    if state.driver_pos and not use_fixture:
+        _schedule_background_guidance(state, pin, customer_phrase)
+        cue = _LOCATION_LINK_READY.get(state.driver_lang, _LOCATION_LINK_READY["en"])
+        if trace is not None:
+            trace.append({
+                "step": "guidance",
+                "ms": 0.0,
+                "detail": "route computing in background; pin delivered first",
+                "data": {"guide_pending": True},
+            })
+        return {
+            "steps": [{
+                "text": cue, "alt_text": cue, "lat": pin["lat"], "lng": pin["lng"],
+                "landmark": pin.get("place_name"), "distance_m": None,
+            }],
+            "distance_m": None,
+            "route_coords": [],
+            "pending": True,
+        }
     if state.driver_pos:
         return await get_guidance(
             from_lat=state.driver_pos["lat"],
@@ -310,6 +338,41 @@ async def _guide_to_resolved_pin(
         "distance_m": None,
         "route_coords": [],
     }
+
+
+def _schedule_background_guidance(state: CallState, pin: dict[str, Any], customer_phrase: str) -> None:
+    for task in list(state.background):
+        if not task.done():
+            task.cancel()
+    state.guide_pending = True
+    target = (pin["lat"], pin["lng"])
+
+    async def run() -> None:
+        try:
+            driver = state.driver_pos or {}
+            guide = await get_guidance(
+                from_lat=driver["lat"], from_lng=driver["lng"],
+                to_lat=target[0], to_lng=target[1],
+                lang=state.driver_lang, customer_phrase=customer_phrase,
+                use_fixture=False, deadline=Deadline.after(7.0), trace=None,
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("Background guidance failed (%s)", type(exc).__name__)
+            guide = None
+        # Only apply if the pin did not change while routing.
+        if state.pin and (state.pin["lat"], state.pin["lng"]) == target:
+            if guide:
+                state.last_guidance = guide
+            state.guide_pending = False
+            state.publish("guide")
+        else:
+            state.guide_pending = False
+
+    task = asyncio.create_task(run(), name=f"guide-{state.call_id}")
+    state.background.add(task)
+    task.add_done_callback(state.background.discard)
 
 
 def _build_notify_payload(state: CallState, guide: Optional[dict[str, Any]]) -> dict[str, Any]:
@@ -353,15 +416,31 @@ async def process_utterance(
     driver_pos: Optional[dict[str, float]] = None,
     use_fixture: Optional[bool] = None,
     deadline: Optional[Deadline] = None,
+    area_hint: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Process a single utterance in a simulated call and return intent, entities,
     status, actions, and step-by-step trace timings.
     """
     state.touch()
+    turn_started = time.perf_counter()
     deadline = deadline or Deadline.after(8.0)
     if driver_pos:
         state.driver_pos = driver_pos
+    # Customer location context persists across turns: a phone fix is sent once
+    # (or refreshed), coarse desktop/IP fixes are ignored, and a spoken locality
+    # ("Andheri mein") is remembered for later turns.
+    if speaker == "customer":
+        if gps and float(gps.get("acc", 50.0)) <= _MAX_USEFUL_GPS_ACC_M:
+            state.customer_gps = dict(gps)
+        elif gps:
+            # A coarse (desktop/IP) fix never replaces a precise one; on its own it
+            # only centres a wide search (the resolver caps its radius and prior).
+            gps = dict(state.customer_gps) if state.customer_gps else {**gps, "acc": min(float(gps["acc"]), 2500.0)}
+        if gps is None and state.customer_gps:
+            gps = dict(state.customer_gps)
+        if area_hint:
+            state.area_hint = area_hint.strip()[:80] or None
 
     fixture_flag = settings.use_demo_fixture if use_fixture is None else use_fixture
     trace: list[dict[str, Any]] = []
@@ -427,6 +506,8 @@ async def process_utterance(
     confidence_out = state.confidence
     candidates_out: list[dict[str, Any]] = []
     constraints_out: list[dict[str, Any]] = []
+    alternatives_out: list[dict[str, Any]] = []
+    resolve_ms: Optional[float] = None
 
     if intent == "LOCATE_CUSTOMER":
         t_lm = time.perf_counter()
@@ -466,18 +547,28 @@ async def process_utterance(
         digipin_out = None
         confidence_out = 0.0
 
+        spoken_area = next(
+            (str(p.get("extras", {}).get("area_hint")) for p in parsed if p.get("extras", {}).get("area_hint")),
+            None,
+        )
+        if spoken_area:
+            state.area_hint = spoken_area
         t_res = time.perf_counter()
         resolved = await resolve_location(
             parsed=parsed,
             gps=gps,
             lang=lang,
             whisper=False,
-            area_hint=None,
+            area_hint=state.area_hint,
             use_fixture=fixture_flag,
             trace=trace,
             deadline=deadline,
+            # The call's warm-up prefetch started at call creation; wait briefly for it.
+            local_wait_s=min(1.5, max(0.0, deadline.remaining - 4.0)),
         )
         res_ms = round((time.perf_counter() - t_res) * 1000, 1)
+        resolve_ms = res_ms
+        alternatives_out = resolved.get("alternatives", []) or []
 
         candidates_out = resolved.get("candidates", [])
         constraints_out = resolved.get("constraints", [])
@@ -584,11 +675,23 @@ async def process_utterance(
             })
 
         elif result_status == "low_confidence":
-            state.pending_resolution = None
+            # Show the best guess to the customer as a provisional pin (with the
+            # alternatives) so they can confirm, pick or drag it. It is not sent
+            # to the driver until confirmed.
+            state.pending_resolution = {
+                "pin": resolved_pin,
+                "digipin": resolved.get("digipin"),
+                "confidence": resolved.get("confidence", 0.0),
+                "candidates": candidates_out,
+                "constraints": constraints_out,
+                "guide": None,
+                "customer_phrase": text,
+                "readback": resolved.get("readback", {}).get("text", ""),
+            } if resolved_pin else None
             state.awaiting_customer_location = True
-            pin_out = None
-            digipin_out = None
-            confidence_out = 0.0
+            pin_out = resolved_pin
+            digipin_out = resolved.get("digipin") if resolved_pin else None
+            confidence_out = resolved.get("confidence", 0.0) if resolved_pin else 0.0
             actions.append({
                 "to": "customer",
                 "kind": "ask",
@@ -600,6 +703,9 @@ async def process_utterance(
                     "map_fallback": True,
                     "gps": gps,
                     "candidates": candidates_out,
+                    "provisional_pin": resolved_pin,
+                    "alternatives": resolved.get("alternatives", []),
+                    "confirm_or_correct": bool(resolved_pin),
                 },
             })
             trace.append({
@@ -998,6 +1104,10 @@ async def process_utterance(
         "actions": [{"to": a["to"], "kind": a["kind"], "lang": a["lang"]} for a in actions],
     }
     state.events.append(event_summary)
+    if len(state.events) > 200:
+        del state.events[:-200]
+    state.publish("pin" if intent == "LOCATE_CUSTOMER" else "utterance")
+    total_ms = round((time.perf_counter() - turn_started) * 1000, 1)
 
     return {
         "call_id": state.call_id,
@@ -1009,6 +1119,13 @@ async def process_utterance(
         "confidence": confidence_out,
         "candidates": candidates_out,
         "constraints": constraints_out,
+        "alternatives": alternatives_out,
+        "guide_pending": state.guide_pending,
+        "timings_ms": {
+            "intent": intent_ms,
+            "resolve": resolve_ms,
+            "total": total_ms,
+        },
         "actions": actions,
         "trace": trace,
         "using_demo_data": any(
@@ -1117,6 +1234,7 @@ async def process_selected_pin(
         "status": "ok",
         "actions": [{"to": action["to"], "kind": action["kind"], "lang": action["lang"]} for action in actions],
     })
+    state.publish("pin")
     return {
         "call_id": state.call_id,
         "intent": "LOCATE_CUSTOMER",
@@ -1127,6 +1245,9 @@ async def process_selected_pin(
         "confidence": state.confidence,
         "candidates": state.last_candidates,
         "constraints": [],
+        "alternatives": [],
+        "guide_pending": state.guide_pending,
+        "timings_ms": {"total": round((time.perf_counter() - started) * 1000, 1)},
         "actions": actions,
         "trace": trace,
         "using_demo_data": bool(use_fixture),

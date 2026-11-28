@@ -13,16 +13,21 @@ import aiosqlite
 
 from backend.app.config import settings
 from backend.app.geo import haversine
-from backend.app.overpass import fetch_neighborhood
+from backend.app.overpass import fetch_area_index
 
 logger = logging.getLogger(__name__)
 
 TILE_ZOOM = 15
 TILE_TTL_SECONDS = 7 * 24 * 60 * 60
-PREFETCH_RADIUS_M = 1500
+INDEX_NAMES_RADIUS_M = 1200
+INDEX_ROADS_RADIUS_M = 700
+# Tiles stored for one prefetch: only those well inside the names radius, so a
+# lookup from a stored tile always has ~700 m+ of coverage around it.
+PREFETCH_RADIUS_M = 500
 MOVE_THRESHOLD_M = 300
 _memory_tiles: dict[str, tuple[float, dict[str, Any]]] = {}
 _call_prefetch: dict[str, tuple[float, float, float, asyncio.Task | None]] = {}
+_inflight_tiles: dict[str, asyncio.Task] = {}
 
 
 def tile_id(lat: float, lng: float, zoom: int = TILE_ZOOM) -> str:
@@ -88,8 +93,31 @@ async def _store(lat: float, lng: float, elements: list[dict]) -> None:
         await db.close()
 
 
-async def get_local_index(lat: float, lng: float) -> dict[str, Any] | None:
-    """Read a non-expired neighborhood around a GPS tile from memory or SQLite."""
+def _inflight_for(lat: float, lng: float) -> asyncio.Task | None:
+    key = tile_id(lat, lng)
+    task = _inflight_tiles.get(key)
+    if task is not None and task.done():
+        _inflight_tiles.pop(key, None)
+        return None
+    return task
+
+
+async def get_local_index(lat: float, lng: float, wait_s: float = 0.0) -> dict[str, Any] | None:
+    """Read a non-expired neighborhood for a GPS tile; optionally wait for an in-flight prefetch."""
+    found = await _read_local_index(lat, lng)
+    if found is not None or wait_s <= 0:
+        return found
+    task = _inflight_for(lat, lng)
+    if task is None:
+        return None
+    try:
+        await asyncio.wait_for(asyncio.shield(task), timeout=wait_s)
+    except (asyncio.TimeoutError, Exception):
+        return None
+    return await _read_local_index(lat, lng)
+
+
+async def _read_local_index(lat: float, lng: float) -> dict[str, Any] | None:
     key = tile_id(lat, lng)
     now = time.time()
     cached = _memory_tiles.get(key)
@@ -119,7 +147,7 @@ async def get_local_index(lat: float, lng: float) -> dict[str, Any] | None:
 
 async def _prefetch(lat: float, lng: float) -> None:
     try:
-        elements = await fetch_neighborhood(lat, lng, PREFETCH_RADIUS_M)
+        elements = await fetch_area_index(lat, lng, INDEX_NAMES_RADIUS_M, INDEX_ROADS_RADIUS_M)
         await _store(lat, lng, elements)
         if elements:
             logger.info("Neighborhood prefetch complete: %d map features", len(elements))
@@ -142,7 +170,13 @@ def schedule_prefetch(call_id: str, lat: float, lng: float) -> bool:
         return False
     if previous and previous[3] and not previous[3].done():
         previous[3].cancel()
-    task = asyncio.create_task(_prefetch(lat, lng), name=f"osm-prefetch-{call_id}")
+    inflight = _inflight_for(lat, lng)
+    if inflight is not None:
+        task = inflight
+    else:
+        task = asyncio.create_task(_prefetch(lat, lng), name=f"osm-prefetch-{call_id}")
+        for key in _covering_tile_ids(lat, lng, 300):
+            _inflight_tiles[key] = task
     _call_prefetch[call_id] = (lat, lng, now, task)
     if len(_call_prefetch) > 1024:
         oldest = min(_call_prefetch, key=lambda key: _call_prefetch[key][2])

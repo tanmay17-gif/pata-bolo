@@ -6,7 +6,7 @@ import DriverPage from './pages/Driver';
 import MemoryPage from './pages/Memory';
 import EmergencyPage from './pages/Emergency';
 import PrivacyPage from './pages/Privacy';
-import CallPage from './pages/Call';
+import CallPage from './pages/call/CallPage';
 
 import './styles/call.css';
 
@@ -285,7 +285,7 @@ function AppShell({
   const showHeader = !isCallPage && !hideHeaderOnPaths.some(p => location.pathname.startsWith(p));
 
   return (
-    <div className="page-shell">
+    <div className={isCallPage ? 'page-shell page-shell-call' : 'page-shell'}>
       {showHeader && (
         <AppHeader
           lang={lang}

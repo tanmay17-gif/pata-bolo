@@ -197,6 +197,23 @@ export class STTSession {
     }
   }
 
+  /**
+   * End the utterance now and transcribe what was captured (tap-to-stop).
+   * Unlike stop(), the server recorder's audio is submitted instead of discarded.
+   */
+  async finish(callbacks: STTCallbacks): Promise<void> {
+    if (this.mode === 'server' && this.recorder) {
+      const rec = this.recorder;
+      this.recorder = null;
+      const blob = await rec.stop();
+      if (blob.size > 0) await this.submitToServer(blob, callbacks, Boolean(this.options.privateOnly));
+      return;
+    }
+    if (this.recognition && this.active) {
+      this.recognition.stop();
+    }
+  }
+
   isActive(): boolean {
     return this.active;
   }

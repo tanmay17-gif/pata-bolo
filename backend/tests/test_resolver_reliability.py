@@ -171,7 +171,7 @@ def test_call_endpoint_returns_a_status_when_every_upstream_hangs(monkeypatch):
     monkeypatch.setattr(settings, "nominatim_url", "https://hang-nominatim.test")
     monkeypatch.setattr(settings, "demo_fixture", "")
     monkeypatch.setattr(call_routes, "schedule_prefetch", lambda *_args, **_kwargs: None)
-    async def no_index(_lat: float, _lng: float):
+    async def no_index(_lat: float, _lng: float, **_kwargs):
         return None
     async def no_aliases(_lat: float, _lng: float, _radius: int):
         return []

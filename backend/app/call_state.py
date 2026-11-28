@@ -7,8 +7,8 @@ Never logs transcripts or exact coordinates.
 """
 from __future__ import annotations
 
+import secrets
 import time
-import uuid
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -34,9 +34,28 @@ class CallState:
     last_candidates: list[dict[str, Any]] = field(default_factory=list)
     last_constraints: list[dict[str, Any]] = field(default_factory=list)
     driver_pos: Optional[dict[str, float]] = None
+    # Customer location context kept across turns (never logged).
+    customer_gps: Optional[dict[str, float]] = None
+    area_hint: Optional[str] = None
+    guide_pending: bool = False
     events: list[dict[str, Any]] = field(default_factory=list)
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
+    subscribers: set = field(default_factory=set, repr=False)
+    background: set = field(default_factory=set, repr=False)
+
+    def publish(self, kind: str) -> None:
+        """Push the current state to every live subscriber (SSE). Never blocks."""
+        if not self.subscribers:
+            return
+        payload = {"kind": kind, "state": self.to_dict()}
+        for queue in list(self.subscribers):
+            try:
+                if queue.full():
+                    queue.get_nowait()
+                queue.put_nowait(payload)
+            except Exception:
+                self.subscribers.discard(queue)
 
     def is_expired(self, now: Optional[float] = None) -> bool:
         t = time.time() if now is None else now
@@ -59,7 +78,8 @@ class CallState:
             "aliases": self.aliases,
             "last_guidance": self.last_guidance,
             "driver_pos": self.driver_pos,
-            "events": self.events,
+            "guide_pending": self.guide_pending,
+            "events": self.events[-50:],
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -76,9 +96,16 @@ def prune_expired(now: Optional[float] = None) -> int:
     return len(expired_ids)
 
 
+MAX_CALLS = 2000
+
+
 def create_call(customer_lang: str = "hi", driver_lang: str = "hi") -> CallState:
     prune_expired()
-    call_id = str(uuid.uuid4())[:12]
+    while len(_calls) >= MAX_CALLS:
+        oldest = min(_calls, key=lambda cid: _calls[cid].updated_at)
+        del _calls[oldest]
+    # 128-bit unguessable id (the id is the only capability to read a call).
+    call_id = secrets.token_urlsafe(16)
     state = CallState(
         call_id=call_id,
         customer_lang=customer_lang,

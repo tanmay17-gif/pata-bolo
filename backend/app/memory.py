@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import shutil
 import unicodedata
 from datetime import datetime, timezone
@@ -51,6 +52,7 @@ async def _get_db() -> aiosqlite.Connection:
     """)
     await db.execute("CREATE INDEX IF NOT EXISTS idx_alias_norm ON aliases(alias_norm)")
     await db.execute("CREATE INDEX IF NOT EXISTS idx_digipin ON aliases(digipin)")
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_alias_latlng ON aliases(lat, lng)")
     await db.commit()
     return db
 
@@ -124,8 +126,14 @@ async def get_aliases_near(lat: float, lng: float, radius_m: float = 2000.0) -> 
     from backend.app.geo import haversine
     db = await _get_db()
     try:
+        # Bounding box first (indexed), exact distance after: nearby aliases are
+        # never crowded out by popular aliases from other cities.
+        lat_delta = radius_m / 110_574.0
+        lng_delta = radius_m / max(1.0, 111_320.0 * abs(math.cos(math.radians(lat))))
         cursor = await db.execute(
-            "SELECT * FROM aliases ORDER BY confirmations DESC LIMIT 500"
+            "SELECT * FROM aliases WHERE lat BETWEEN ? AND ? AND lng BETWEEN ? AND ? "
+            "ORDER BY confirmations DESC LIMIT 500",
+            (lat - lat_delta, lat + lat_delta, lng - lng_delta, lng + lng_delta),
         )
         rows = await cursor.fetchall()
         result = []

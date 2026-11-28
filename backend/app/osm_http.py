@@ -14,9 +14,39 @@ from backend.app.config import settings
 from backend.app.deadline import Deadline
 
 logger = logging.getLogger(__name__)
-_RATE_LIMITED_SERVICES = {"nominatim", "photon"}
+# Nominatim's usage policy is an absolute maximum of 1 request/second.
+# Photon (komoot) asks only for fair use; it is bounded by upstream_semaphore instead.
+_RATE_LIMITED_SERVICES = {"nominatim"}
 _MIN_INTERVAL_SECONDS = 1.0
 _loop_states: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+# One pooled client per event loop: keep-alive avoids a TLS handshake per lookup.
+_loop_clients: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def _shared_client() -> httpx.AsyncClient:
+    """Return the pooled client for the running loop, rebuilding it if httpx was re-bound (tests)."""
+    loop = asyncio.get_running_loop()
+    factory = httpx.AsyncClient
+    entry = _loop_clients.get(loop)
+    if entry is not None and entry[0] is factory and not entry[1].is_closed:
+        return entry[1]
+    client = factory(
+        headers=_headers(),
+        http2=False,
+        limits=httpx.Limits(max_connections=16, max_keepalive_connections=8, keepalive_expiry=60.0),
+    )
+    _loop_clients[loop] = (factory, client)
+    return client
+
+
+async def close_shared_client() -> None:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    entry = _loop_clients.pop(loop, None)
+    if entry is not None and not entry[1].is_closed:
+        await entry[1].aclose()
 
 
 def user_agent() -> str:
@@ -93,26 +123,18 @@ async def request(
             if email:
                 request_params.setdefault("email", email)
 
-        async with httpx.AsyncClient(
+        client = _shared_client()
+        response = await asyncio.wait_for(
+            client.request(
+                method.upper(),
+                url,
+                params=request_params or None,
+                data=data,
+                headers=_headers(),
+                timeout=effective_timeout,
+            ),
             timeout=effective_timeout,
-            headers=_headers(),
-            http2=False,
-        ) as client:
-            if method.upper() == "GET":
-                response = await asyncio.wait_for(
-                    client.get(url, params=request_params or None),
-                    timeout=effective_timeout,
-                )
-            elif method.upper() == "POST":
-                response = await asyncio.wait_for(
-                    client.post(url, params=request_params or None, data=data),
-                    timeout=effective_timeout,
-                )
-            else:
-                response = await asyncio.wait_for(
-                    client.request(method, url, params=request_params or None, data=data),
-                    timeout=effective_timeout,
-                )
+        )
 
         body = " ".join(response.text.split())[:200] if response.is_error else ""
         if response.is_error:

@@ -297,16 +297,59 @@ def _clean_landmark_text(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip(" ,.-")
 
 
+_AREA_BLOCKERS = {
+    "ke", "ki", "ka", "wali", "wale", "wala", "bagal", "gali", "pass", "paas", "beech", "andar",
+    "baad", "saamne", "samne", "peeche", "pichhe", "upar", "neeche", "front", "back", "side",
+    "के", "की", "का", "बगल", "गली", "पास", "अंदर", "सामने", "पीछे",
+}
+_AREA_HI_RE = re.compile(
+    r"(?:^|,)\s*((?:[^\s,]+\s+){0,2}[^\s,]+)\s+(?:mein|में|मध्ये|madhye)(?=\s|,|$)\s*,?",
+    re.IGNORECASE | re.UNICODE,
+)
+_AREA_EN_RE = re.compile(
+    r"\s+(?:in|at)\s+((?!front\b|the\s+front\b|back\b|middle\b)[a-z0-9][\w'-]*(?:\s+[a-z0-9][\w'-]*){0,3})\s*(?=,|$)",
+    re.IGNORECASE,
+)
+
+
+def _extract_area(norm: str) -> tuple[Optional[str], str]:
+    """Pull a locality clause ("Andheri mein", "in BHEL Ward") out of the utterance.
+
+    The locality is used to centre the search when there is no GPS; it must not
+    stay inside a landmark's name query, where it would break name matching.
+    """
+    m = _AREA_HI_RE.search(norm)
+    if m:
+        words = m.group(1).split()
+        if not any(w.lower() in _AREA_BLOCKERS for w in words) and not (
+            len(words) == 1 and words[0].lower() in _NON_AREA_WORDS
+        ):
+            rest = (norm[:m.start()] + ("," if m.start() > 0 else "") + norm[m.end():]).strip(" ,")
+            if rest:
+                return m.group(1).strip().lower(), rest
+    m = _AREA_EN_RE.search(norm)
+    if m and m.start() > 0:
+        words = m.group(1).split()
+        if not any(w.lower() in _AREA_BLOCKERS for w in words):
+            rest = (norm[:m.start()] + norm[m.end():]).strip(" ,")
+            if rest:
+                return m.group(1).strip().lower(), rest
+    return None, norm
+
+
 def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
     """
     Parse a spoken address transcript into structured landmark objects.
     Returns a list of dicts matching ParsedLandmark schema.
     """
-    norm = _normalise(transcript)
+    clause_area, norm = _extract_area(_normalise(transcript))
+    return _parse_landmarks(norm, lang, clause_area)
 
+
+def _parse_landmarks(norm: str, lang: str, clause_area: Optional[str]) -> List[dict]:
     # Extract area hints without treating spatial markers such as "bagal mein" as places.
-    area_hint = None
-    for m in re.finditer(r"(\w+)\s+mein\b", norm, re.IGNORECASE | re.UNICODE):
+    area_hint = clause_area
+    for m in ([] if area_hint else re.finditer(r"(\w+)\s+mein\b", norm, re.IGNORECASE | re.UNICODE)):
         candidate_area = m.group(1).lower()
         if candidate_area not in _NON_AREA_WORDS:
             area_hint = m.group(1)

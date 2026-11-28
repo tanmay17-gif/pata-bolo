@@ -95,6 +95,49 @@ export interface CallAction {
   };
 }
 
+export interface CallAlternative {
+  name: string;
+  lat: number;
+  lng: number;
+  distance_m?: number | null;
+  score?: number | null;
+}
+
+export interface CallTimings {
+  intent?: number;
+  resolve?: number;
+  total?: number;
+}
+
+export interface CallUtteranceRequest {
+  speaker: 'customer' | 'driver';
+  text: string;
+  lang: string;
+  gps?: GPS | null;
+  driver_pos?: GPS | null;
+  selected_pin?: GPS | null;
+  selected_name?: string | null;
+  area_hint?: string;
+  use_fixture?: boolean;
+}
+
+/** GET /api/call/{id} body; also the `state` of each SSE event. */
+export interface CallStateBody {
+  call_id: string;
+  customer_lang?: string;
+  driver_lang?: string;
+  pin?: ({ lat: number; lng: number; radius_m: number; place_name?: string | null; relation_phrase?: string | null }) | null;
+  pin_confirmed?: boolean;
+  digipin?: string | null;
+  confidence?: number | null;
+  customer_phrase?: string;
+  last_guidance?: GuideResponse | null;
+  driver_pos?: { lat: number; lng: number } | null;
+  events?: unknown[];
+}
+
+export type CallEventKind = 'pin' | 'guide' | 'utterance' | 'heartbeat';
+
 export interface CallUtteranceResponse {
   call_id: string;
   intent: string;
@@ -108,6 +151,9 @@ export interface CallUtteranceResponse {
   using_demo_data?: boolean;
   actions: CallAction[];
   trace: CallTraceStep[];
+  alternatives?: CallAlternative[];
+  guide_pending?: boolean;
+  timings_ms?: CallTimings;
 }
 
 export interface CallScriptScene {
@@ -126,15 +172,58 @@ export interface CallScript {
   scenes: CallScriptScene[];
 }
 
-const BASE = import.meta.env.DEV ? 'http://localhost:8000' : '';
+export const BASE = import.meta.env.DEV ? 'http://localhost:8000' : '';
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(BASE + path, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
-    ...init,
-  });
-  if (!resp.ok) throw new Error(`API error ${resp.status}: ${await resp.text()}`);
-  return resp.json();
+export const DEFAULT_TIMEOUT_MS = 10000;
+
+/** Error carrying the HTTP status (0 for network errors, -1 for timeouts). */
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public timedOut = false) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export interface FetchOptions {
+  /** Abort after this many ms (default 10 s). 0 disables the timeout. */
+  timeoutMs?: number;
+  /** Caller-owned cancellation (e.g. reset / unmount). */
+  signal?: AbortSignal;
+}
+
+export function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException
+    ? err.name === 'AbortError'
+    : (err as { name?: string } | null)?.name === 'AbortError';
+}
+
+export async function apiFetch<T>(path: string, init?: RequestInit, opts: FetchOptions = {}): Promise<T> {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const timer = timeoutMs > 0
+    ? setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs)
+    : null;
+  const onOuterAbort = () => ctrl.abort();
+  if (opts.signal) {
+    if (opts.signal.aborted) ctrl.abort();
+    else opts.signal.addEventListener('abort', onOuterAbort, { once: true });
+  }
+  try {
+    const resp = await fetch(BASE + path, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+      signal: ctrl.signal,
+    });
+    if (!resp.ok) throw new ApiError(`API error ${resp.status}: ${await resp.text()}`, resp.status);
+    return (await resp.json()) as T;
+  } catch (err) {
+    if (timedOut) throw new ApiError(`Request timed out after ${timeoutMs} ms`, -1, true);
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+    opts.signal?.removeEventListener('abort', onOuterAbort);
+  }
 }
 
 export const api = {
@@ -212,29 +301,23 @@ export const api = {
     return { blob, ms: msHeader ? Number(msHeader) : 0 };
   },
 
-  createCall: (customer_lang: string, driver_lang: string, gps?: GPS | null) =>
-    apiFetch<{ call_id: string; customer_lang: string; driver_lang: string }>('/api/call', {
+  createCall: (customer_lang: string, driver_lang: string, gps?: GPS | null, opts?: FetchOptions) =>
+    apiFetch<{ call_id: string; customer_lang: string; driver_lang: string; warming?: boolean }>('/api/call', {
       method: 'POST',
-      body: JSON.stringify({ customer_lang, driver_lang, gps }),
-    }),
+      body: JSON.stringify({ customer_lang, driver_lang, gps: gps ?? null }),
+    }, opts),
 
-  callUtterance: (
-    callId: string,
-    body: {
-      speaker: 'customer' | 'driver';
-      text: string;
-      lang: string;
-      gps?: GPS | null;
-      driver_pos?: GPS | null;
-      selected_pin?: GPS | null;
-      selected_name?: string | null;
-      use_fixture?: boolean;
-    }
-  ) =>
+  getCall: (callId: string, opts?: FetchOptions) =>
+    apiFetch<CallStateBody>(`/api/call/${encodeURIComponent(callId)}`, undefined, opts),
+
+  /** Absolute URL of the call's server-sent event stream. */
+  callEventsUrl: (callId: string) => `${BASE}/api/call/${encodeURIComponent(callId)}/events`,
+
+  callUtterance: (callId: string, body: CallUtteranceRequest, opts?: FetchOptions) =>
     apiFetch<CallUtteranceResponse>(`/api/call/${encodeURIComponent(callId)}/utterance`, {
       method: 'POST',
       body: JSON.stringify(body),
-    }),
+    }, opts),
 
   prefetch: (gps: GPS) =>
     apiFetch<{ status: string; count: number; radius_m?: number }>('/api/prefetch', {
@@ -242,5 +325,5 @@ export const api = {
       body: JSON.stringify(gps),
     }),
 
-  callScript: () => apiFetch<CallScript>('/api/call-script'),
+  callScript: (opts?: FetchOptions) => apiFetch<CallScript>('/api/call-script', undefined, opts),
 };

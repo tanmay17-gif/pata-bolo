@@ -36,6 +36,10 @@ No environment variables needed. The app starts and shows its main screen immedi
 - **Step 1** – Backend call layer: in-memory call state (30-min TTL), rule-based intent classifier (LOCATE_CUSTOMER / ASK_LOCATION / ASK_DISTANCE / REPEAT / CONFIRM / DENY / ARRIVED / OTHER) with LLM fallback only on OTHER, structured template translation (hi/en/mr/ta), `POST /api/call`, `POST /api/call/{id}/utterance`, `GET /api/call/{id}`, `GET /api/call-script`, 3-scene scripted fixture, 36 new pytest tests
 - **Step 2** – Frontend call layer UI: `/call` route with self-contained layout (no global header/nav); flip card (CSS 3D rotateY 450ms, 150ms crossfade with prefers-reduced-motion, `inert` + aria-hidden on inactive face, aria-live flip announcements); auto-follow state machine (1.2s dwell, manual override disables until reset); customer face (light surface, mic level ring, speech bubbles, pin result card with DIGIPIN grouped 3-3-4 + copy, "Sent to driver", "Not right?", driver link); driver face (dark surface #0E1116, Leaflet map with route + draggable simulate marker, 32px instruction text, Phir se bolo / Pahunch gaya buttons); layer strip (4-node pipeline, traveling dot during processing, expandable sheet with Trace table + "How it connects" SVG diagram — Today vs Next with "Planned, not implemented" label); 3-scene demo runner with scripted fallback; replay bar (play/pause, 1×/2×, range scrubber with aria-valuetext); pitch mode (?pitch=1); "Simulated call. Not connected to a phone network." visible on EVERY screen; Vitest@2 with 9 flip state machine unit tests
 
+### Live locate (supersedes the flip card in Step 2)
+
+- Warm neighbourhood gazetteer with phonetic matching, joint multi-landmark solve, live SSE updates; `/call` is now a split view (customer, driver map, trace) instead of a flip card. See `docs/PLAN_LIVE_LOCATE.md` and `scripts/bench_call.py`.
+
 ## Test counts
 
 ```

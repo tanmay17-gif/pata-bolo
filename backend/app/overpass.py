@@ -335,6 +335,52 @@ out center tags 1000;
 """
 
 
+def _neighborhood_names_query(lat: float, lng: float, radius_m: int) -> str:
+    # Named features only (unnamed buildings would spend the result cap in dense blocks).
+    return f"""
+[out:json][timeout:8];
+(
+  nwr["name"][!"highway"](around:{radius_m},{lat},{lng});
+  nwr["brand"][!"name"](around:{radius_m},{lat},{lng});
+  node["entrance"](around:{min(radius_m, 600)},{lat},{lng});
+);
+out center tags 4000;
+"""
+
+
+def _neighborhood_roads_query(lat: float, lng: float, radius_m: int) -> str:
+    # Road geometry lets "saamne / peeche / opposite" place the pin relative to the street.
+    return f"""
+[out:json][timeout:8];
+way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|service|unclassified|living_street|pedestrian)$"](around:{radius_m},{lat},{lng});
+out geom tags 1500;
+"""
+
+
+async def fetch_area_index(
+    lat: float,
+    lng: float,
+    names_radius_m: int = 1200,
+    roads_radius_m: int = 700,
+) -> list[dict]:
+    """Fetch one neighbourhood's named features and road geometry in parallel (2 Overpass calls)."""
+    (names, names_source, _), (roads, roads_source, _) = await asyncio.gather(
+        _query_overpass_mirrors(
+            _neighborhood_names_query(lat, lng, names_radius_m),
+            radius=names_radius_m,
+            filters={"named": True, "area_index": True},
+        ),
+        _query_overpass_mirrors(
+            _neighborhood_roads_query(lat, lng, roads_radius_m),
+            radius=roads_radius_m,
+            filters={"roads": True, "geometry": True, "area_index": True},
+        ),
+    )
+    if names_source != "live":
+        return []
+    return _dedupe_osm_elements(names + (roads if roads_source == "live" else []))
+
+
 async def fetch_neighborhood(
     lat: float,
     lng: float,

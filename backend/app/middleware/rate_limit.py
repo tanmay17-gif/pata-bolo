@@ -22,6 +22,7 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
 TRUST_CF = os.environ.get("TRUST_CF_HEADERS", "").lower() in ("1", "true")
+TRUST_PROXY = os.environ.get("TRUST_PROXY_HEADERS", "").lower() in ("1", "true")
 
 # (endpoint_prefix, max_requests, window_seconds)
 _LIMITS: list[Tuple[str, int, int]] = [
@@ -31,6 +32,7 @@ _LIMITS: list[Tuple[str, int, int]] = [
     ("/api/call",    60, 60),
     ("/api/guide",   30, 60),
     ("/api/confirm", 20, 60),
+    ("/api/prefetch", 10, 60),
     ("/api/arrived", 20, 60),
 ]
 
@@ -47,9 +49,12 @@ def _get_client_ip(request: Request) -> str:
         cf_ip = request.headers.get("CF-Connecting-IP")
         if cf_ip:
             return cf_ip
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    # X-Forwarded-For is client-controlled; honour it only behind a trusted proxy,
+    # otherwise any client could rotate it to get a fresh rate-limit bucket.
+    if TRUST_PROXY:
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            return forwarded.split(",")[-1].strip()
     return request.client.host if request.client else "unknown"
 
 

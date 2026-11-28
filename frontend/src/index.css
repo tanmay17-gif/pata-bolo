@@ -119,6 +119,19 @@ h3 { font-size: var(--text-md);  font-weight: 600; }
   flex-direction: column;
 }
 
+/* The call page is full-bleed and responsive (its own grid caps width at 1600px) */
+.page-shell.page-shell-call {
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+}
+
 /* ── Header ─────────────────────────────────────────────────────────────── */
 .app-header {
   display: flex;
@@ -698,7 +711,7 @@ h3 { font-size: var(--text-md);  font-weight: 600; }
 /* ── Desktop frame ───────────────────────────────────────────────────────── */
 @media (min-width: 480px) {
   body { background: #ECEEF2; }
-  .page-shell {
+  .page-shell:not(.page-shell-call) {
     margin: 24px auto;
     border-radius: var(--r-xl);
     overflow: hidden;

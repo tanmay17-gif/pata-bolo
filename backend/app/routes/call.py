@@ -7,8 +7,9 @@ from pathlib import Path
 import time
 from typing import Literal, Optional
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.call_state import create_call, get_call
 from backend.app.config import settings
@@ -22,6 +23,8 @@ _SCRIPT_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "call_script.j
 
 
 class LatLngPoint(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     lat: float = Field(..., ge=-90.0, le=90.0)
     lng: float = Field(..., ge=-180.0, le=180.0)
     acc: float = Field(25.0, ge=0.0, le=50000.0)
@@ -42,6 +45,7 @@ class UtteranceRequest(BaseModel):
     selected_name: Optional[str] = Field(None, max_length=120)
     driver_pos: Optional[LatLngPoint] = None
     use_fixture: Optional[bool] = None
+    area_hint: Optional[str] = Field(None, max_length=80)
 
 
 @router.post("/call")
@@ -49,13 +53,60 @@ async def start_call(req: CreateCallRequest) -> dict:
     if req.gps and not (2.5 <= req.gps.lat <= 38.5 and 63.5 <= req.gps.lng <= 99.5):
         raise HTTPException(status_code=400, detail="Location outside India bounds")
     state = create_call(customer_lang=req.customer_lang, driver_lang=req.driver_lang)
-    if req.gps:
-        schedule_prefetch(state.call_id, req.gps.lat, req.gps.lng)
+    warming = False
+    if req.gps and req.gps.acc <= 1000:
+        state.customer_gps = req.gps.model_dump()
+        # Warm the neighbourhood gazetteer while the driver is still asking.
+        warming = schedule_prefetch(state.call_id, req.gps.lat, req.gps.lng)
     return {
         "call_id": state.call_id,
         "customer_lang": state.customer_lang,
         "driver_lang": state.driver_lang,
+        "warming": warming,
     }
+
+
+@router.get("/call/{call_id}/events")
+async def call_events(call_id: str, request: Request) -> StreamingResponse:
+    """Server-sent events: the driver map updates as soon as the pin or route changes."""
+    state = get_call(call_id)
+    if not state:
+        raise HTTPException(status_code=404, detail="Call not found or expired")
+    if len(state.subscribers) >= _MAX_SUBSCRIBERS_PER_CALL:
+        raise HTTPException(status_code=429, detail="Too many listeners for this call")
+    queue: asyncio.Queue = asyncio.Queue(maxsize=16)
+    state.subscribers.add(queue)
+
+    async def stream():
+        try:
+            yield "retry: 2000\n\n"
+            yield _sse({"kind": "snapshot", "state": state.to_dict()})
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    payload = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except asyncio.TimeoutError:
+                    if state.is_expired():
+                        break
+                    yield ": heartbeat\n\n"
+                    continue
+                yield _sse(payload)
+        finally:
+            state.subscribers.discard(queue)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
+
+
+_MAX_SUBSCRIBERS_PER_CALL = 4
+
+
+def _sse(payload: dict) -> str:
+    return f"event: state\ndata: {json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n\n"
 
 
 @router.get("/call/{call_id}")
@@ -105,6 +156,7 @@ async def call_utterance(call_id: str, req: UtteranceRequest) -> dict:
                 driver_pos=req.driver_pos.model_dump() if req.driver_pos else None,
                 use_fixture=req.use_fixture,
                 deadline=deadline,
+                area_hint=req.area_hint,
             ),
             timeout=8.7,
         )
