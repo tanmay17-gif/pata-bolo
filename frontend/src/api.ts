@@ -103,6 +103,13 @@ export interface CallAlternative {
   score?: number | null;
 }
 
+export interface LearnedItem {
+  kind: 'landmark' | 'home';
+  name: string;
+  confirmations: number;
+  status: string;
+}
+
 export interface CallTimings {
   intent?: number;
   resolve?: number;
@@ -117,6 +124,7 @@ export interface CallUtteranceRequest {
   driver_pos?: GPS | null;
   selected_pin?: GPS | null;
   selected_name?: string | null;
+  selected_source?: 'drag' | 'option';
   area_hint?: string;
   use_fixture?: boolean;
 }
@@ -154,6 +162,8 @@ export interface CallUtteranceResponse {
   alternatives?: CallAlternative[];
   guide_pending?: boolean;
   timings_ms?: CallTimings;
+  learned?: LearnedItem[];
+  home_saved?: boolean;
 }
 
 export interface CallScriptScene {
@@ -301,11 +311,14 @@ export const api = {
     return { blob, ms: msHeader ? Number(msHeader) : 0 };
   },
 
-  createCall: (customer_lang: string, driver_lang: string, gps?: GPS | null, opts?: FetchOptions) =>
+  createCall: (customer_lang: string, driver_lang: string, gps?: GPS | null, opts?: FetchOptions, callerToken?: string) =>
     apiFetch<{ call_id: string; customer_lang: string; driver_lang: string; warming?: boolean }>('/api/call', {
       method: 'POST',
-      body: JSON.stringify({ customer_lang, driver_lang, gps: gps ?? null }),
+      body: JSON.stringify({ customer_lang, driver_lang, gps: gps ?? null, ...(callerToken ? { caller_token: callerToken } : {}) }),
     }, opts),
+
+  forgetMe: (callerToken: string) =>
+    apiFetch<{ ok: boolean }>('/api/me', { method: 'DELETE', headers: { 'X-Caller-Token': callerToken } }),
 
   getCall: (callId: string, opts?: FetchOptions) =>
     apiFetch<CallStateBody>(`/api/call/${encodeURIComponent(callId)}`, undefined, opts),

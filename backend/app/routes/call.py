@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from pathlib import Path
 import time
 from typing import Literal, Optional
@@ -11,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app import community
 from backend.app.call_state import create_call, get_call
 from backend.app.config import settings
 from backend.app.deadline import Deadline
@@ -18,6 +20,7 @@ from backend.app.layer import process_selected_pin, process_utterance
 from backend.app.neighborhood import schedule_prefetch
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 _SCRIPT_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "call_script.json"
 
@@ -34,6 +37,8 @@ class CreateCallRequest(BaseModel):
     customer_lang: Literal["hi", "en", "mr", "ta"] = "hi"
     driver_lang: Literal["hi", "en", "mr", "ta"] = "ta"
     gps: Optional[LatLngPoint] = None
+    # Unguessable per-device id (a telephony bridge would derive it from caller ID).
+    caller_token: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9_-]{16,128}$")
 
 
 class UtteranceRequest(BaseModel):
@@ -43,6 +48,7 @@ class UtteranceRequest(BaseModel):
     gps: Optional[LatLngPoint] = None
     selected_pin: Optional[LatLngPoint] = None
     selected_name: Optional[str] = Field(None, max_length=120)
+    selected_source: Optional[Literal["drag", "option"]] = None
     driver_pos: Optional[LatLngPoint] = None
     use_fixture: Optional[bool] = None
     area_hint: Optional[str] = Field(None, max_length=80)
@@ -54,6 +60,11 @@ async def start_call(req: CreateCallRequest) -> dict:
         raise HTTPException(status_code=400, detail="Location outside India bounds")
     state = create_call(customer_lang=req.customer_lang, driver_lang=req.driver_lang)
     warming = False
+    state.caller_hash = community.caller_hash(req.caller_token)
+    try:
+        state.home_pin = await community.get_home(state.caller_hash)
+    except Exception as exc:
+        logger.warning("Home pin lookup failed (%s)", type(exc).__name__)
     if req.gps and req.gps.acc <= 1000:
         state.customer_gps = req.gps.model_dump()
         # Warm the neighbourhood gazetteer while the driver is still asking.
@@ -63,6 +74,7 @@ async def start_call(req: CreateCallRequest) -> dict:
         "customer_lang": state.customer_lang,
         "driver_lang": state.driver_lang,
         "warming": warming,
+        "home_saved": state.home_pin is not None,
     }
 
 
@@ -143,6 +155,7 @@ async def call_utterance(call_id: str, req: UtteranceRequest) -> dict:
                     place_name=req.selected_name,
                     use_fixture=settings.use_demo_fixture if req.use_fixture is None else req.use_fixture,
                     deadline=deadline,
+                    selected_source=req.selected_source,
                 ),
                 timeout=8.7,
             )

@@ -60,8 +60,8 @@ describe('tab / auto-follow state machine', () => {
 
   it('follows away from the Trace tab and maps parties to tabs', () => {
     expect(PARTY_TAB).toEqual({ customer: 'call', driver: 'driver' });
-    expect(tabParty('trace')).toBeNull();
-    const s = callReducer(base({ tab: 'trace' }), { type: 'AUTO_FOCUS', party: 'customer', now: DWELL_MS * 2 });
+    expect(tabParty('ai')).toBeNull();
+    const s = callReducer(base({ tab: 'ai' }), { type: 'AUTO_FOCUS', party: 'customer', now: DWELL_MS * 2 });
     expect(s.tab).toBe('call');
   });
 });

@@ -25,6 +25,7 @@ from indic_transliteration.sanscript import (
 )
 from rapidfuzz import fuzz
 
+from backend.app import community
 from backend.app.digipin_util import encode_digipin, format_digipin
 from backend.app.deadline import Deadline
 from backend.app.geo import (
@@ -291,6 +292,7 @@ async def resolve_location(
     trace: Optional[list[dict[str, Any]]] = None,
     deadline: Optional[Deadline] = None,
     local_wait_s: float = 0.0,
+    caller: Optional[str] = None,
 ) -> dict:
     """Resolve spoken landmarks to one pin: warm local gazetteer first, staged network fallback, joint solve."""
     if trace is not None:
@@ -372,6 +374,7 @@ async def resolve_location(
     started_resolve = time.perf_counter()
 
     alias_task = asyncio.create_task(get_aliases_near(lat, lng, search_radius))
+    community_task = asyncio.create_task(community.nearby(lat, lng, search_radius, caller))
     index_started = time.perf_counter()
     gaz: Optional[Gazetteer] = None
     local_index: Optional[dict[str, Any]] = None
@@ -409,6 +412,11 @@ async def resolve_location(
     except Exception as exc:  # memory must never break resolution
         logger.warning("Alias memory lookup failed (%s)", type(exc).__name__)
         memory_aliases = []
+    try:
+        community_rows = await community_task
+    except Exception as exc:  # our own layer must never break resolution either
+        logger.warning("Community landmark lookup failed (%s)", type(exc).__name__)
+        community_rows = []
 
     def make_candidate(
         elem: dict,
@@ -519,6 +527,30 @@ async def resolve_location(
                     gaz.by_category(lambda tags: _matches_category(tags, category)),
                     gaz.source, [], category, colour_only, gaz.road_ways, gaz.entrances,
                 ))
+
+        # Our own landmarks (local stalls and gates that OpenStreetMap does not have).
+        if name_query:
+            for row in community_rows:
+                quality = max(name_quality(q, [row["name_raw"]]) for q in [*queries, spoken_text] if q)
+                if quality < _MIN_COMMUNITY_QUALITY:
+                    continue
+                trusted = row["status"] == "trusted"
+                identity = quality * (1.0 if trusted else 0.9)
+                distance_m = haversine(lat, lng, row["lat"], row["lng"])
+                prior = math.exp(-distance_m / prior_sigma)
+                pool.append({
+                    "name": row["name_raw"], "lat": row["lat"], "lng": row["lng"],
+                    "center_lat": row["lat"], "center_lng": row["lng"], "dist_m": distance_m,
+                    "identity": identity, "prior": prior, "score": identity * prior, "fuzzy": quality,
+                    "score_components": {
+                        "name_similarity": round(quality, 4), "category_match": None,
+                        "identity": round(identity, 4), "confirmations": row["n_obs"], "trusted": trusted,
+                        "proximity": round(prior, 4), "distance_m": round(distance_m, 1),
+                        "combined_score": round(identity * prior, 4),
+                    },
+                    "source": "community", "elem": {"tags": {"name": row["name_raw"]}},
+                    "road_point": None, "road_ways": [],
+                })
 
         best_identity = max((c["identity"] for c in pool), default=0.0)
         need_network = not use_fixture and (gaz is None or (bool(queries) and best_identity < _LOCAL_GOOD_IDENTITY))
@@ -851,6 +883,7 @@ async def resolve_location(
 
 
 _MIN_NAME_QUALITY = 0.6
+_MIN_COMMUNITY_QUALITY = 0.75
 _LOCAL_GOOD_IDENTITY = 0.8
 _OK_CONFIDENCE = 0.6
 _AMBIGUITY_MARGIN = 0.7
@@ -913,7 +946,7 @@ def _joint_solve(matched_landmarks: list[dict[str, Any]], has_gps: bool) -> list
 def _source_summary(sources_seen: list[str], candidates: list[dict[str, Any]]) -> str:
     """Report the source that actually served matching candidates."""
     candidate_sources = {str(candidate.get("source")) for candidate in candidates}
-    for source in ("index", "cache", "live", "cached", "photon", "nominatim", "fixture", "memory"):
+    for source in ("community", "index", "cache", "live", "cached", "photon", "nominatim", "fixture", "memory"):
         if source in candidate_sources:
             return source
     for source in ("index", "cache", "live", "cached", "fixture", "photon", "nominatim", "unavailable"):

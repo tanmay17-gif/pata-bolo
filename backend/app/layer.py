@@ -19,6 +19,7 @@ from typing import Any, Literal, Optional
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from backend.app import community
 from backend.app.call_state import CallState
 from backend.app.config import settings
 from backend.app.deadline import Deadline
@@ -31,6 +32,124 @@ from backend.app.readback import build_readback
 from backend.app.resolver import resolve_location
 
 logger = logging.getLogger(__name__)
+
+_HOME_WORDS = (
+    "ghar", "home", "same address", "usual address", "wahi address", "घर", "வீடு", "வீட்டில்",
+)
+_HOME_MAX_GAP_M = 200.0
+_ARRIVAL_MAX_GAP_M = 150.0
+_DOOR_MAX_ACC_M = 50.0
+
+_TEACH_ASK = {
+    "hi": "यह जगह नक्शे पर नहीं है। क्या आप अभी अपने दरवाज़े पर हैं? हाँ बोलें, मैं इसे याद रखूँगा।",
+    "en": "This place is not on the map yet. Are you at your door now? Say yes and I will remember it.",
+    "mr": "ही जागा नकाशावर नाही. तुम्ही आता दारात आहात का? हो म्हणा, मी लक्षात ठेवेन.",
+    "ta": "இந்த இடம் வரைபடத்தில் இல்லை. இப்போது உங்கள் வாசலில் இருக்கிறீர்களா? ஆம் சொல்லுங்கள், நினைவில் வைப்பேன்.",
+}
+
+
+def _says_home(text: str, parsed: list[dict[str, Any]]) -> bool:
+    """True when the customer means their saved door, not some named landmark."""
+    norm = text.casefold()
+    if not any(word in norm for word in _HOME_WORDS):
+        return False
+    return not any(community.learnable(lm) and "home" not in lm["text"] for lm in parsed
+                   if not any(word in lm["text"] for word in _HOME_WORDS))
+
+
+def _home_is_plausible(state: CallState) -> bool:
+    """A saved door is used unless the customer's live fix says they are somewhere else."""
+    home, fix = state.home_pin, state.customer_gps
+    if not home:
+        return False
+    if not fix:
+        return True
+    gap = haversine(home["lat"], home["lng"], fix["lat"], fix["lng"])
+    return gap <= _HOME_MAX_GAP_M + min(float(fix.get("acc", 50.0)), 100.0)
+
+
+def _home_resolution(state: CallState) -> dict[str, Any]:
+    home = state.home_pin or {}
+    candidate = {
+        "name": "Saved door", "lat": home["lat"], "lng": home["lng"], "score": 1.0,
+        "source": "home_pin", "chosen": True,
+        "score_components": {"confirmations": home.get("confirmations", 1)},
+    }
+    return {
+        "status": "ok",
+        "pin": {"lat": home["lat"], "lng": home["lng"], "radius_m": 15},
+        "digipin": home["digipin"],
+        "confidence": 0.95,
+        "candidates": [candidate],
+        "constraints": [],
+        "alternatives": [],
+        "chosen_candidate": candidate,
+        "relation_phrase": home.get("directions_text", ""),
+        "readback": {"text": "", "lang": state.customer_lang},
+        "overpass_source": "home_pin",
+        "candidate_sources": ["home_pin"],
+    }
+
+
+def _learner(state: CallState) -> str:
+    return state.caller_hash or community.anonymous_hash(state.call_id)
+
+
+async def learn_from_confirmation(state: CallState) -> None:
+    """Customer said "yes, this is it": learn from their own live fix, never from map data."""
+    fix, pin = state.customer_gps, state.pin
+    if not fix or not pin or float(fix.get("acc", 999.0)) > _DOOR_MAX_ACC_M:
+        return
+    if haversine(fix["lat"], fix["lng"], pin["lat"], pin["lng"]) > _ARRIVAL_MAX_GAP_M:
+        return
+    try:
+        learned = await community.observe(
+            state.learn_landmarks, fix["lat"], fix["lng"], float(fix["acc"]), "customer_gps", _learner(state),
+        )
+        home = await community.save_home(
+            state.caller_hash, fix["lat"], fix["lng"], state.customer_phrase, state.customer_lang,
+        )
+    except Exception as exc:  # learning must never break the call
+        logger.warning("Learning from confirmation failed (%s)", type(exc).__name__)
+        return
+    _record_learned(state, learned, home)
+
+
+async def record_arrival(state: CallState, lat: float, lng: float) -> dict[str, Any]:
+    """Driver reached the door: the strongest evidence for the landmark and the home pin."""
+    if not state.pin or not state.pin_confirmed:
+        return {"ok": False, "reason": "no_confirmed_pin", "learned": []}
+    if haversine(lat, lng, state.pin["lat"], state.pin["lng"]) > _ARRIVAL_MAX_GAP_M:
+        return {"ok": False, "reason": "driver_not_at_pin", "learned": []}
+    try:
+        learned = await community.observe(
+            state.learn_landmarks, lat, lng, 15.0, "driver_arrival", _learner(state),
+        )
+        home = await community.save_home(
+            state.caller_hash, lat, lng, state.customer_phrase, state.customer_lang, weight=2.0,
+        )
+    except Exception as exc:
+        logger.warning("Learning from arrival failed (%s)", type(exc).__name__)
+        return {"ok": False, "reason": "storage_error", "learned": []}
+    entries = _record_learned(state, learned, home)
+    state.publish("learned")
+    return {"ok": True, "reason": "learned", "learned": entries}
+
+
+def _record_learned(
+    state: CallState, landmarks: list[dict[str, Any]], home: Optional[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    entries = [
+        {"kind": "landmark", "name": item["name"], "confirmations": item["confirmations"], "status": item["status"]}
+        for item in landmarks
+    ]
+    if home:
+        state.home_pin = home
+        entries.append({"kind": "home", "name": "Your door", "confirmations": home["confirmations"], "status": "private"})
+    state.learned.extend(entries)
+    del state.learned[:-20]
+    return entries
+
 
 # Fixes worse than this (desktop Wi-Fi/IP geolocation) are treated as coarse:
 # usable to centre a wide search, never stored over a precise phone fix.
@@ -178,6 +297,12 @@ def classify_intent_rules(
     """
     norm = _norm(text)
     if speaker == "customer" and awaiting_customer_location:
+        # A bare "haan" / "nahi" answers the question on screen; it is not a place.
+        for intent_name in ("CONFIRM", "DENY"):
+            for l_code in ("hi", "en", "mr", "ta"):
+                for ph in _INTENTS_LEXICON.get(l_code, {}).get(intent_name, []):
+                    if norm.strip(" .!।") == _norm(ph):
+                        return intent_name, {"matched_phrase": ph, "matched_lang": l_code}
         return "LOCATE_CUSTOMER", {
             "landmarks": parse_transcript(text, lang),
             "context_override": "driver_just_asked_location",
@@ -465,6 +590,7 @@ async def process_utterance(
 
     # Step 1: Intent classification
     t0 = time.perf_counter()
+    learned_before = len(state.learned)
     context_override = speaker == "customer" and state.awaiting_customer_location
     intent, entities = classify_intent_rules(
         text,
@@ -540,6 +666,7 @@ async def process_utterance(
         state.confidence = 0.0
         state.last_guidance = None
         state.customer_phrase = text
+        state.learn_landmarks = parsed
         state.last_parsed = parsed
         state.last_candidates = []
         state.last_constraints = []
@@ -554,7 +681,8 @@ async def process_utterance(
         if spoken_area:
             state.area_hint = spoken_area
         t_res = time.perf_counter()
-        resolved = await resolve_location(
+        use_home = _says_home(text, parsed) and _home_is_plausible(state)
+        resolved = _home_resolution(state) if use_home else await resolve_location(
             parsed=parsed,
             gps=gps,
             lang=lang,
@@ -565,6 +693,7 @@ async def process_utterance(
             deadline=deadline,
             # The call's warm-up prefetch started at call creation; wait briefly for it.
             local_wait_s=min(1.5, max(0.0, deadline.remaining - 4.0)),
+            caller=_learner(state),
         )
         res_ms = round((time.perf_counter() - t_res) * 1000, 1)
         resolve_ms = res_ms
@@ -740,6 +869,12 @@ async def process_utterance(
             })
 
         elif result_status == "teach":
+            if resolved_pin and parsed:
+                resolved_pin["place_name"] = parsed[0].get("text")
+                resolved_pin["relation_phrase"] = "your live location"
+            ask_text = _TEACH_ASK.get(state.customer_lang, _TEACH_ASK["en"])
+            resolved["readback"] = {"text": ask_text, "lang": state.customer_lang}
+            state.awaiting_customer_location = False
             state.pending_resolution = {
                 "pin": resolved_pin,
                 "digipin": resolved.get("digipin"),
@@ -798,6 +933,16 @@ async def process_utterance(
 
     elif intent == "ASK_LOCATION":
         t_tr = time.perf_counter()
+        if not state.pin_confirmed and not state.pending_resolution and _home_is_plausible(state):
+            home = _home_resolution(state)
+            state.pin = {**home["pin"], "place_name": "Saved door", "relation_phrase": home["relation_phrase"]}
+            state.digipin = home["digipin"]
+            state.confidence = home["confidence"]
+            state.pin_confirmed = True
+            state.last_candidates = home["candidates"]
+            state.last_constraints = []
+            state.last_guidance = None
+            trace.append({"step": "home_pin", "ms": 0.0, "detail": "caller's saved door sent to driver"})
         if state.pin and state.pin_confirmed:
             guide = state.last_guidance
             if not guide:
@@ -970,7 +1115,7 @@ async def process_utterance(
         if pending and pending.get("pin") and pending.get("digipin"):
             state.pin = pending["pin"]
             state.digipin = pending["digipin"]
-            state.confidence = float(pending.get("confidence", 0.0))
+            state.confidence = 0.9 if pending.get("teaching") else float(pending.get("confidence", 0.0))
             state.pin_confirmed = True
             state.last_guidance = pending.get("guide")
             if not state.last_guidance:
@@ -982,6 +1127,7 @@ async def process_utterance(
             pin_out = state.pin
             digipin_out = state.digipin
             confidence_out = state.confidence
+            await learn_from_confirmation(state)
             actions.append({
                 "to": "customer",
                 "kind": "show",
@@ -1018,6 +1164,7 @@ async def process_utterance(
             })
             result_status = "ok"
         elif state.pin and state.pin_confirmed:
+            await learn_from_confirmation(state)
             actions.append({
                 "to": "customer",
                 "kind": "show",
@@ -1070,6 +1217,9 @@ async def process_utterance(
         })
 
     elif intent == "ARRIVED":
+        if speaker == "driver" and state.driver_pos:
+            outcome = await record_arrival(state, state.driver_pos["lat"], state.driver_pos["lng"])
+            trace.append({"step": "learning", "ms": 0.0, "detail": outcome["reason"], "data": outcome})
         actions.append({
             "to": "customer",
             "kind": "ask",
@@ -1121,6 +1271,8 @@ async def process_utterance(
         "constraints": constraints_out,
         "alternatives": alternatives_out,
         "guide_pending": state.guide_pending,
+        "learned": state.learned[learned_before:],
+        "home_saved": state.home_pin is not None,
         "timings_ms": {
             "intent": intent_ms,
             "resolve": resolve_ms,
@@ -1140,8 +1292,10 @@ async def process_selected_pin(
     place_name: Optional[str],
     use_fixture: bool,
     deadline: Optional[Deadline] = None,
+    selected_source: Optional[str] = None,
 ) -> dict[str, Any]:
     """Accept an explicit customer map tap or a selected nearby OSM option."""
+    learned_before = len(state.learned)
     started = time.perf_counter()
     lat, lng = float(point["lat"]), float(point["lng"])
     radius_m = max(10, min(100, int(round(float(point.get("acc", 25.0))))))
@@ -1169,6 +1323,16 @@ async def process_selected_pin(
         "chosen": True,
     }]
     state.last_constraints = []
+    if selected_source == "drag":
+        # The customer placed this point themselves, so it is safe to learn from it.
+        try:
+            learned = await community.observe(state.learn_landmarks, lat, lng, 10.0, "customer_drag", _learner(state))
+            home = await community.save_home(
+                state.caller_hash, lat, lng, state.customer_phrase, state.customer_lang,
+            )
+            _record_learned(state, learned, home)
+        except Exception as exc:
+            logger.warning("Learning from dragged pin failed (%s)", type(exc).__name__)
 
     trace: list[dict[str, Any]] = [{
         "step": "customer_selection",
@@ -1247,6 +1411,8 @@ async def process_selected_pin(
         "constraints": [],
         "alternatives": [],
         "guide_pending": state.guide_pending,
+        "learned": state.learned[learned_before:],
+        "home_saved": state.home_pin is not None,
         "timings_ms": {"total": round((time.perf_counter() - started) * 1000, 1)},
         "actions": actions,
         "trace": trace,

@@ -27,6 +27,10 @@ const PRIVACY_COPY: Record<Lang, {
         body: 'Helping improve the map is off by default. If you turn it on in Settings, only confirmed landmark names snapped to a DIGIPIN cell are saved, with no user ID. Public GeoJSON exports require 3+ confirmations and are coarsened to level 9.',
       },
       {
+        heading: 'Saved door and local landmarks (calls)',
+        body: 'When you confirm your door on a call, or the driver arrives, your door is saved privately under an anonymous device code, and shop names you mentioned are saved at that position. Other callers see such a name only after a driver arrives there or two callers report it. Remove it all with “Delete my saved data” on the call screen.',
+      },
+      {
         heading: 'Private speech mode',
         body: 'Turn on Private speech in Settings to restrict speech recognition strictly to our on-device engine and never invoke the browser speech service.',
       },
@@ -48,6 +52,10 @@ const PRIVACY_COPY: Record<Lang, {
       {
         heading: 'मैप सुधारने में मदद (वैकल्पिक)',
         body: 'यह विकल्प डिफ़ॉल्ट रूप से बंद रहता है। यदि आप इसे सेटिंग्स में चालू करते हैं, तो केवल DIGIPIN सेल से जुड़ा लैंडमार्क नाम सहेजा जाता है, बिना किसी यूज़र आईडी के।',
+      },
+      {
+        heading: 'सहेजा गया दरवाज़ा और लोकल लैंडमार्क (कॉल)',
+        body: 'कॉल पर आपके पुष्टि करने या ड्राइवर के पहुँचने पर आपका दरवाज़ा एक गुमनाम डिवाइस कोड के साथ निजी रूप से सहेजा जाता है, और आपके बताए दुकान के नाम उसी स्थान पर। दूसरे कॉलर को नाम तभी दिखता है जब ड्राइवर वहाँ पहुँचे या दो कॉलर बताएँ। कॉल स्क्रीन पर “Delete my saved data” से सब हटाएँ।',
       },
       {
         heading: 'प्राइवेट स्पीच मोड',
@@ -73,6 +81,10 @@ const PRIVACY_COPY: Record<Lang, {
         body: 'ही सोय डीफॉल्ट बंद असते. तुम्ही Settings मध्ये चालू केल्यास फक्त DIGIPIN सेलशी जोडलेले ठिकाणाचे नाव जतन केले जाते.',
       },
       {
+        heading: 'जतन केलेले दार आणि स्थानिक खुणा (कॉल)',
+        body: 'कॉलवर तुम्ही पुष्टी केल्यावर किंवा ड्रायव्हर पोहोचल्यावर तुमचे दार निनावी डिव्हाइस कोडसह खाजगीरित्या जतन होते, आणि तुम्ही सांगितलेली दुकानांची नावे त्याच जागी. ड्रायव्हर तिथे पोहोचल्यावर किंवा दोन कॉलरनी सांगितल्यावरच इतरांना नाव दिसते. कॉल स्क्रीनवरील “Delete my saved data” ने सर्व काढा.',
+      },
+      {
         heading: 'खाजगी आवाज मोड',
         body: 'Settings मध्ये Private speech चालू केल्यास फक्त ऑन-डिव्हाइस इंजिन वापरले जाते.',
       },
@@ -94,6 +106,10 @@ const PRIVACY_COPY: Record<Lang, {
       {
         heading: 'வரைபட மேம்பாடு (விருப்பத் தேர்வு)',
         body: 'இயல்புநிலையில் இது அணைக்கப்பட்டிருக்கும். Settings-ல் இயக்கினால் மட்டுமே DIGIPIN உடன் இணைக்கப்பட்ட அடையாளப் பெயர் சேமிக்கப்படும்.',
+      },
+      {
+        heading: 'சேமித்த வாசல் மற்றும் உள்ளூர் அடையாளங்கள் (அழைப்பு)',
+        body: 'அழைப்பில் நீங்கள் உறுதிசெய்தால் அல்லது ஓட்டுநர் வந்தால், உங்கள் வாசல் அநாமதேய சாதனக் குறியீட்டில் தனிப்பட்ட முறையில் சேமிக்கப்படும்; நீங்கள் சொன்ன கடைப் பெயர்கள் அந்த இடத்தில் சேமிக்கப்படும். ஓட்டுநர் அங்கு வந்த பிறகு அல்லது இருவர் தெரிவித்த பிறகே மற்றவர்களுக்குத் தெரியும். அழைப்புத் திரையில் “Delete my saved data” மூலம் அனைத்தையும் நீக்கலாம்.',
       },
       {
         heading: 'தனிப்பட்ட பேச்சு முறை',

@@ -38,6 +38,11 @@ class CallState:
     customer_gps: Optional[dict[str, float]] = None
     area_hint: Optional[str] = None
     guide_pending: bool = False
+    # Community layer. caller_hash and home_pin are private: never serialised.
+    caller_hash: Optional[str] = None
+    home_pin: Optional[dict[str, Any]] = None
+    learn_landmarks: list[dict[str, Any]] = field(default_factory=list)
+    learned: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
@@ -79,6 +84,8 @@ class CallState:
             "last_guidance": self.last_guidance,
             "driver_pos": self.driver_pos,
             "guide_pending": self.guide_pending,
+            "learned": self.learned[-10:],
+            "home_saved": self.home_pin is not None,
             "events": self.events[-50:],
             "created_at": self.created_at,
             "updated_at": self.updated_at,

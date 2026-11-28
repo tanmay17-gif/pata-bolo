@@ -14,7 +14,7 @@ function TabsHarness() {
       label="Call views"
       active={tab}
       onSelect={setTab}
-      tabs={[{ id: 'call', label: 'Call' }, { id: 'driver', label: 'Driver' }, { id: 'trace', label: 'Trace' }]}
+      tabs={[{ id: 'call', label: 'Call' }, { id: 'driver', label: 'Driver' }, { id: 'ai', label: 'AI' }]}
     />
   );
 }

@@ -32,28 +32,33 @@ async def _get_db() -> aiosqlite.Connection:
     db_path = Path(settings.db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     db = await aiosqlite.connect(str(db_path))
-    db.row_factory = aiosqlite.Row
-    await db.execute("PRAGMA journal_mode=WAL")
-    await db.execute("PRAGMA busy_timeout=5000")
-    await db.execute("PRAGMA user_version=1")
-    await db.execute("""
-        CREATE TABLE IF NOT EXISTS aliases (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            alias_norm TEXT NOT NULL,
-            alias_raw TEXT NOT NULL,
-            lang TEXT NOT NULL DEFAULT 'hi',
-            digipin TEXT NOT NULL,
-            lat REAL NOT NULL,
-            lng REAL NOT NULL,
-            confirmations INTEGER NOT NULL DEFAULT 1,
-            first_seen TEXT NOT NULL DEFAULT (datetime('now')),
-            last_seen TEXT NOT NULL DEFAULT (datetime('now'))
-        )
-    """)
-    await db.execute("CREATE INDEX IF NOT EXISTS idx_alias_norm ON aliases(alias_norm)")
-    await db.execute("CREATE INDEX IF NOT EXISTS idx_digipin ON aliases(digipin)")
-    await db.execute("CREATE INDEX IF NOT EXISTS idx_alias_latlng ON aliases(lat, lng)")
-    await db.commit()
+    try:
+        db.row_factory = aiosqlite.Row
+        await db.execute("PRAGMA busy_timeout=5000")
+        await db.execute("PRAGMA journal_mode=WAL")
+        await db.execute("PRAGMA user_version=1")
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS aliases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                alias_norm TEXT NOT NULL,
+                alias_raw TEXT NOT NULL,
+                lang TEXT NOT NULL DEFAULT 'hi',
+                digipin TEXT NOT NULL,
+                lat REAL NOT NULL,
+                lng REAL NOT NULL,
+                confirmations INTEGER NOT NULL DEFAULT 1,
+                first_seen TEXT NOT NULL DEFAULT (datetime('now')),
+                last_seen TEXT NOT NULL DEFAULT (datetime('now'))
+            )
+        """)
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_alias_norm ON aliases(alias_norm)")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_digipin ON aliases(digipin)")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_alias_latlng ON aliases(lat, lng)")
+        await db.commit()
+    except BaseException:
+        # A connection left open keeps its worker thread alive and blocks shutdown.
+        await db.close()
+        raise
     return db
 
 

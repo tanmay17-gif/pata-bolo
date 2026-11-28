@@ -23,6 +23,7 @@ import type { Candidate, ConstraintPoint, LivePin, Party } from './types';
 export interface SubmitOptions {
   selectedPin?: GPS;
   selectedName?: string;
+  selectedSource?: 'drag' | 'option';
   areaHint?: string;
 }
 
@@ -34,6 +35,21 @@ const GPS_WAIT_AT_START_MS = 1500;
 const DEMO_SCENE_GAP_MS = 1500;
 export const MAP_SELECTION_ACC_M = 15;
 export const NAMED_PLACE_ACC_M = 25;
+const CALLER_KEY = 'pataBoloCaller';
+
+/** Unguessable per-device id so the server can remember this customer's door. Stays on this device. */
+export function callerToken(): string {
+  try {
+    let token = localStorage.getItem(CALLER_KEY);
+    if (!token) {
+      token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(CALLER_KEY, token);
+    }
+    return token;
+  } catch {
+    return '';
+  }
+}
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise(resolve => {
@@ -115,7 +131,7 @@ export function useCallSession(): CallSession {
     const p = (async () => {
       const fix = waitGps ? await waitForFix(GPS_WAIT_AT_START_MS) : gpsRef.current;
       if (session.signal.aborted) throw new DOMException('aborted', 'AbortError');
-      const res = await api.createCall(customerLang, driverLang, fix, { signal: session.signal });
+      const res = await api.createCall(customerLang, driverLang, fix, { signal: session.signal }, callerToken());
       if (session.signal.aborted) throw new DOMException('aborted', 'AbortError');
       callIdRef.current = res.call_id;
       dispatch({ type: 'CALL_READY', id: res.call_id });
@@ -243,6 +259,15 @@ export function useCallSession(): CallSession {
     let asked = false;
 
     dispatch({ type: 'RESOLVED', trace: res.trace ?? [], timings: deriveTimings(res.timings_ms, res.trace, roundTripMs) });
+    const learning = res.trace?.find(r => r.step === 'learning')?.data as { reason?: string } | undefined;
+    const tooFar = learning?.reason === 'driver_not_at_pin';
+    if (res.learned?.length || tooFar) {
+      dispatch({
+        type: 'LEARNED',
+        items: res.learned ?? [],
+        note: tooFar ? 'Move the driver marker to the door, then tap arrived, so the map can learn it.' : '',
+      });
+    }
     dispatch({ type: 'SET_LAYER', status: 'heard', text: `Intent: ${res.intent}`, trace: res.trace ?? [] });
     dispatch({
       type: 'ADD_REPLAY',
@@ -441,6 +466,7 @@ export function useCallSession(): CallSession {
         gps: gpsRef.current,
         selected_pin: opts.selectedPin ?? null,
         selected_name: opts.selectedName ?? null,
+        ...(opts.selectedSource ? { selected_source: opts.selectedSource } : {}),
         driver_pos: s.driverPos ? { lat: s.driverPos.lat, lng: s.driverPos.lng, acc: 15 } : null,
         ...(opts.areaHint ? { area_hint: opts.areaHint.slice(0, 80) } : {}),
       };
@@ -469,6 +495,7 @@ export function useCallSession(): CallSession {
 
   const selectAlternative = useCallback((alt: CallAlternative) => {
     void submit('Use nearby place ' + alt.name, 'customer', {
+      selectedSource: 'option',
       selectedPin: { lat: alt.lat, lng: alt.lng, acc: NAMED_PLACE_ACC_M },
       selectedName: alt.name,
     });
@@ -476,6 +503,7 @@ export function useCallSession(): CallSession {
 
   const movePin = useCallback((lat: number, lng: number) => {
     void submit('Use this map point', 'customer', {
+      selectedSource: 'drag',
       selectedPin: { lat, lng, acc: MAP_SELECTION_ACC_M },
       selectedName: 'Map selection',
     });

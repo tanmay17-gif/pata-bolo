@@ -4,8 +4,8 @@ import type { Lang } from '../../i18n/translations';
 /** The two people on the simulated call. */
 export type Party = 'customer' | 'driver';
 
-/** Bottom/side panel tabs. Trace exists as a tab on phones only. */
-export type Tab = 'call' | 'driver' | 'trace';
+/** Tabs on tablets and phones; on desktop all three are visible side by side. */
+export type Tab = 'call' | 'ai' | 'driver';
 
 export type Layout = 'desktop' | 'tablet' | 'mobile';
 

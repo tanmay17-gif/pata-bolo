@@ -6,6 +6,8 @@ from typing import List, Literal, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.app.call_state import get_call
+from backend.app.layer import record_arrival
 from backend.app.memory import upsert_alias
 
 router = APIRouter()
@@ -21,6 +23,7 @@ class ArrivedRequest(BaseModel):
     lat: float = Field(..., ge=-90.0, le=90.0)
     lng: float = Field(..., ge=-180.0, le=180.0)
     aliases: Optional[List[AliasInput]] = Field(None, max_length=20)
+    call_id: Optional[str] = Field(None, max_length=64)
 
 
 @router.post("/arrived")
@@ -38,4 +41,9 @@ async def arrived(req: ArrivedRequest) -> dict:
                 lng=req.lng,
             )
             count += 1
-    return {"ok": True, "saved": count}
+    learning = None
+    if req.call_id:
+        state = get_call(req.call_id)
+        if state:
+            learning = await record_arrival(state, req.lat, req.lng)
+    return {"ok": True, "saved": count, "learning": learning}

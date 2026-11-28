@@ -6,6 +6,7 @@
  * switches, on desktop the party's zone is highlighted. A manual tab choice turns
  * auto-follow off until "Turn back on". A 1.2 s dwell stops rapid back-and-forth.
  */
+import type { LearnedItem } from '../../api';
 import type { Lang } from '../../i18n/translations';
 import type {
   Bubble, CallAlternative, CallTimings, CallTraceStep, Candidate, ConstraintPoint, GPS,
@@ -16,7 +17,7 @@ export const DWELL_MS = 1200;
 
 export const PARTY_TAB: Record<Party, Tab> = { customer: 'call', driver: 'driver' };
 
-/** Which party the current tab belongs to (desktop highlight). Trace belongs to none. */
+/** Which party the current tab belongs to (desktop highlight). The AI layer belongs to none. */
 export function tabParty(tab: Tab): Party | null {
   return tab === 'call' ? 'customer' : tab === 'driver' ? 'driver' : null;
 }
@@ -59,6 +60,9 @@ export interface CallState {
   sheetOpen: boolean;
   sheetTab: 'trace' | 'connect';
   announcement: Announcement | null;
+  /** What the AI learned on this call, newest last. */
+  learned: LearnedItem[];
+  learnNote: string;
   sessionKey: number;
 }
 
@@ -95,6 +99,7 @@ export type Action =
   | { type: 'SHEET_OPEN'; v: boolean }
   | { type: 'SHEET_TAB'; v: 'trace' | 'connect' }
   | { type: 'ANNOUNCE'; text: string }
+  | { type: 'LEARNED'; items: LearnedItem[]; note: string }
   | { type: 'RESET' };
 
 export function createInitialState(overrides: Partial<CallState> = {}): CallState {
@@ -133,6 +138,8 @@ export function createInitialState(overrides: Partial<CallState> = {}): CallStat
     sheetOpen: false,
     sheetTab: 'trace',
     announcement: null,
+    learned: [],
+    learnNote: '',
     sessionKey: 0,
     ...overrides,
   };
@@ -155,6 +162,8 @@ export function callReducer(s: CallState, a: Action): CallState {
       if (now - s.lastDwellAt < DWELL_MS) return s;
       return { ...s, tab, lastDwellAt: now };
     }
+    case 'LEARNED':
+      return { ...s, learned: [...s.learned, ...a.items].slice(-10), learnNote: a.note };
     case 'AUTO_FOLLOW_ON':
       return { ...s, autoFollow: true };
     case 'CALL_CREATING':

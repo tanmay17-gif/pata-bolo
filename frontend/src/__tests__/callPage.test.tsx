@@ -79,7 +79,7 @@ describe('CallPage', () => {
     renderPage();
     await waitFor(() => expect(api.createCall).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('note').textContent).toContain(SIMULATED_NOTICE);
-    for (const name of ['Driver', 'Trace', 'Call']) {
+    for (const name of ['Driver', 'AI', 'Call']) {
       fireEvent.click(screen.getByRole('tab', { name }));
       expect(screen.getByRole('note').textContent).toContain(SIMULATED_NOTICE);
     }

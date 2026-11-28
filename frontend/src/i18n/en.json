@@ -112,6 +112,8 @@
     "tabsLabel": "Call views",
     "tabCall": "Call",
     "tabDriver": "Driver",
+    "saveDoor": "Yes, this is my door",
+    "tabAi": "AI",
     "tabTrace": "Trace",
     "waitingForPin": "Customer location will appear here",
     "tapToSpeak": "Tap to speak",

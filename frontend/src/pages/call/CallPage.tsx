@@ -3,15 +3,16 @@
  * "Simulated call. Not connected to a phone network." is visible on every layout.
  *
  * Layouts (one Leaflet map that never moves between containers):
- *   > 1024 px   customer panel | live driver map | driver card + layer strip + trace
- *   481-1024 px live map | tabbed panel (Call, Driver); trace opens as a sheet
- *   <= 480 px   live map on top | tabbed panel (Call, Driver, Trace)
+ *   > 1024 px   customer phone | AI layer | driver phone (live map + driver card)
+ *   481-1024 px live map | tabbed panel (Call, AI, Driver)
+ *   <= 480 px   live map on top | tabbed panel (Call, AI, Driver)
  */
 import { useCallback, useContext, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ConfigContext, SettingsContext } from '../../App';
 import { api } from '../../api';
 import { TRANSLATIONS } from '../../i18n/translations';
+import AiLayer from './AiLayer';
 import Announcer from './Announcer';
 import CallHeader from './CallHeader';
 import { tabParty } from './callReducer';
@@ -23,7 +24,7 @@ import PinPopup, { type PinPopupStrings } from './PinPopup';
 import ReplayBar from './ReplayBar';
 import Tabs, { type TabDef } from './Tabs';
 import { useLayout, useReducedMotion } from './hooks';
-import { useCallSession } from './useCallSession';
+import { callerToken, useCallSession } from './useCallSession';
 import type { Tab } from './types';
 
 export const SIMULATED_NOTICE = 'Simulated call. Not connected to a phone network.';
@@ -62,19 +63,19 @@ export default function CallPage({
     return () => { wakeLock?.release().catch(() => {}); };
   }, [pitchMode]);
 
-  // On tablet there is no Trace tab: fall back to the call tab.
-  const tab: Tab = layout === 'tablet' && state.tab === 'trace' ? 'call' : state.tab;
+  const tab: Tab = state.tab;
+  const gpsNote = session.gpsQuality === 'precise'
+    ? 'Your live location is precise. It stays private to you.'
+    : 'Location is not precise yet: step outside or drag the pin onto your door.';
   const highlightParty = layout === 'desktop' ? tabParty(state.tab) : null;
 
   const selectTab = useCallback((t: Tab) => dispatch({ type: 'FOCUS', tab: t, manual: true }), [dispatch]);
 
-  const tabs: TabDef[] = useMemo(() => {
-    const base: TabDef[] = [
-      { id: 'call', label: chrome.tabCall },
-      { id: 'driver', label: chrome.tabDriver },
-    ];
-    return layout === 'mobile' ? [...base, { id: 'trace', label: chrome.tabTrace }] : base;
-  }, [layout, chrome]);
+  const tabs: TabDef[] = useMemo(() => [
+    { id: 'call', label: chrome.tabCall },
+    { id: 'ai', label: chrome.tabAi },
+    { id: 'driver', label: chrome.tabDriver },
+  ], [chrome]);
 
   const popupStrings: PinPopupStrings = {
     sentToDriver: ct.sentToDriver,
@@ -147,6 +148,19 @@ export default function CallPage({
       onMicError={onMicError}
       reducedMotion={reducedMotion}
       footer={replay}
+      gpsNote={gpsNote}
+    />
+  );
+
+  const aiLayer = (
+    <AiLayer
+      state={state}
+      onForget={() => {
+        void api.forgetMe(callerToken()).then(() => {
+          session.reset();
+          session.announce('Your saved door and reports were deleted');
+        }).catch(() => session.announce('Could not delete. Please try again.'));
+      }}
     />
   );
 
@@ -190,7 +204,7 @@ export default function CallPage({
       text={state.layerText}
       trace={state.trace}
       demoRunning={state.demoRunning}
-      expanded={layout === 'mobile' ? true : state.sheetOpen}
+      expanded={state.sheetOpen}
       onToggle={toggleSheet}
       compact={compact}
     />
@@ -217,8 +231,7 @@ export default function CallPage({
         onOpenMemory={onOpenMemory}
         onSOS={onSOS}
         onOpenSettings={onOpenSettings}
-        traceButton={layout === 'tablet' ? layerStrip(true) : undefined}
-      />
+        />
 
       <main className="call-map-zone" key="map">
         <LiveMap
@@ -259,10 +272,11 @@ export default function CallPage({
           >
             {tab === 'call' && customerPanel}
             {tab === 'driver' && driverCard}
-            {tab === 'trace' && (
+            {tab === 'ai' && (
               <div className="trace-tab-body">
+                {aiLayer}
                 {layerStrip(false)}
-                {traceSheet(false)}
+                {state.sheetOpen && traceSheet(false)}
               </div>
             )}
           </div>
@@ -270,14 +284,17 @@ export default function CallPage({
       )}
 
       {layout === 'desktop' && (
-        <aside className="call-side-zone" aria-label={chrome.driver}>
-          {driverCard}
-          {layerStrip(false)}
-          {state.sheetOpen && traceSheet(false)}
-        </aside>
+        <>
+          <aside className="call-ai-zone" aria-label="AI layer">
+            {aiLayer}
+            {layerStrip(false)}
+            {state.sheetOpen && traceSheet(false)}
+          </aside>
+          <aside className="call-side-zone" aria-label={chrome.driver}>
+            {driverCard}
+          </aside>
+        </>
       )}
-
-      {layout === 'tablet' && state.sheetOpen && traceSheet(true, () => dispatch({ type: 'SHEET_OPEN', v: false }))}
 
       <Announcer announcement={state.announcement} />
     </div>

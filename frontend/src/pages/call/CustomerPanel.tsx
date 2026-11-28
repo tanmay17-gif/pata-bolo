@@ -10,10 +10,12 @@ import ResolveProgress from './ResolveProgress';
 import Transcript from './Transcript';
 
 export const EXAMPLE_PHRASE = 'Near a bank and behind a temple';
+/** What "yes" sounds like, so the button takes the same path as speaking it. */
+const CONFIRM_WORD: Record<Lang, string> = { hi: 'हाँ', en: 'yes', mr: 'हो', ta: 'ஆமா' };
 
 export default function CustomerPanel({
   t, state, highlighted, onCustomerLang, onSubmit, onPickAlternative, preferServer, privateOnly,
-  onMicError, reducedMotion, footer,
+  onMicError, reducedMotion, footer, gpsNote,
 }: {
   t: Translations['call'];
   state: CallState;
@@ -26,6 +28,7 @@ export default function CustomerPanel({
   onMicError?: (msg: string) => void;
   reducedMotion?: boolean;
   footer?: ReactNode;
+  gpsNote?: string;
 }) {
   const [showType, setShowType] = useState(false);
   const [input, setInput] = useState('');
@@ -84,6 +87,15 @@ export default function CustomerPanel({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {state.pin && state.phase !== 'resolving' && !state.learned.some(l => l.kind === 'home') && (
+        <div className="save-door">
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onSubmit(CONFIRM_WORD[state.customerLang])}>
+            {t.saveDoor}
+          </button>
+          {gpsNote && <p className="save-door-note">{gpsNote}</p>}
         </div>
       )}
 
