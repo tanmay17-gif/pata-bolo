@@ -22,6 +22,7 @@ from pydantic import BaseModel, ValidationError
 from backend.app.call_state import CallState
 from backend.app.config import settings
 from backend.app.deadline import Deadline
+from backend.app.digipin_util import encode_digipin, format_digipin
 from backend.app.geo import haversine
 from backend.app.guidance import get_guidance
 from backend.app.memory import upsert_alias
@@ -111,6 +112,13 @@ _ASKING_CUSTOMER_DRIVER_MSG = {
     "en": "Asking the customer",
     "mr": "ग्राहकाला विचारत आहे",
     "ta": "வாடிக்கையாளரிடம் கேட்கிறோம்",
+}
+
+_ASK_CUSTOMER_MAP_OR_OPTIONS = {
+    "hi": "Landmark saaf nahi mila. Map par jagah chunein ya paas ka option chunein.",
+    "en": "I could not confirm that landmark. Tap the map or choose a nearby match.",
+    "mr": "खूण खात्रीने सापडली नाही. नकाशावर जागा निवडा किंवा जवळचा पर्याय निवडा.",
+    "ta": "அடையாளத்தை உறுதிப்படுத்த முடியவில்லை. வரைபடத்தில் இடத்தைத் தொடவும் அல்லது அருகிலுள்ளதைத் தேர்ந்தெடுக்கவும்.",
 }
 
 _GUIDE_CUSTOMER_STUB = {
@@ -501,7 +509,7 @@ async def process_utterance(
                 "relation_phrase": resolved.get("relation_phrase", ""),
             }
 
-        if result_status in ("ok", "low_confidence") and resolved_pin:
+        if result_status == "ok" and resolved_pin:
             t_tr = time.perf_counter()
             guide = await _guide_to_resolved_pin(state, resolved_pin, text, fixture_flag, deadline)
             tr_ms = round((time.perf_counter() - t_tr) * 1000, 1)
@@ -526,71 +534,71 @@ async def process_utterance(
             digipin_out = pending["digipin"]
             confidence_out = pending["confidence"]
 
-            if result_status == "low_confidence":
-                state.pending_resolution = pending
-                rb_text = resolved.get("readback", {}).get("text", "")
-                actions.append({
-                    "to": "customer",
-                    "kind": "ask",
-                    "text": rb_text,
-                    "lang": state.customer_lang,
-                    "payload": {
-                        "pin": resolved_pin,
-                        "digipin": pending["digipin"],
-                        "confidence": pending["confidence"],
-                        "candidates": candidates_out,
-                        "constraints": constraints_out,
-                        "place_name": resolved_pin.get("place_name"),
-                        "relation_phrase": resolved_pin.get("relation_phrase"),
-                        "confirm_or_correct": True,
-                    },
-                })
-                trace.append({
-                    "step": "delivery",
-                    "ms": 1.0,
-                    "detail": "ask customer to confirm or correct",
-                    "data": {"status": result_status, "notify_sent": False},
-                })
-            else:
-                state.pin = resolved_pin
-                state.digipin = pending["digipin"]
-                state.confidence = pending["confidence"]
-                state.pin_confirmed = True
-                state.last_guidance = guide
-                state.pending_resolution = None
-                actions.append({
-                    "to": "customer",
-                    "kind": "show",
-                    "text": _CONFIRMED_TMPL.get(state.customer_lang, _CONFIRMED_TMPL["en"]),
-                    "lang": state.customer_lang,
-                    "payload": {
-                        "pin": state.pin,
-                        "digipin": state.digipin,
-                        "confidence": state.confidence,
-                        "candidates": candidates_out,
-                        "constraints": constraints_out,
-                    },
-                })
-                notify_payload = _build_notify_payload(state, guide)
-                trace.append({
-                    "step": "driver_payload",
-                    "ms": 0.0,
-                    "detail": "exact notify payload",
-                    "data": notify_payload,
-                })
-                actions.append({
-                    "to": "driver",
-                    "kind": "notify",
-                    "text": notify_payload["body"],
-                    "lang": state.driver_lang,
-                    "payload": notify_payload,
-                })
-                trace.append({
-                    "step": "delivery",
-                    "ms": 1.0,
-                    "detail": "confident pin confirmed and sent to driver",
-                    "data": {"status": result_status, "notify_sent": True},
-                })
+            state.pin = resolved_pin
+            state.digipin = pending["digipin"]
+            state.confidence = pending["confidence"]
+            state.pin_confirmed = True
+            state.last_guidance = guide
+            state.pending_resolution = None
+            actions.append({
+                "to": "customer",
+                "kind": "show",
+                "text": _CONFIRMED_TMPL.get(state.customer_lang, _CONFIRMED_TMPL["en"]),
+                "lang": state.customer_lang,
+                "payload": {
+                    "pin": state.pin,
+                    "digipin": state.digipin,
+                    "confidence": state.confidence,
+                    "candidates": candidates_out,
+                    "constraints": constraints_out,
+                },
+            })
+            notify_payload = _build_notify_payload(state, guide)
+            trace.append({
+                "step": "driver_payload",
+                "ms": 0.0,
+                "detail": "exact notify payload",
+                "data": notify_payload,
+            })
+            actions.append({
+                "to": "driver",
+                "kind": "notify",
+                "text": notify_payload["body"],
+                "lang": state.driver_lang,
+                "payload": notify_payload,
+            })
+            trace.append({
+                "step": "delivery",
+                "ms": 1.0,
+                "detail": "confident pin confirmed and sent to driver",
+                "data": {"status": result_status, "notify_sent": True},
+            })
+
+        elif result_status == "low_confidence":
+            state.pending_resolution = None
+            state.awaiting_customer_location = True
+            pin_out = None
+            digipin_out = None
+            confidence_out = 0.0
+            actions.append({
+                "to": "customer",
+                "kind": "ask",
+                "text": _ASK_CUSTOMER_MAP_OR_OPTIONS.get(
+                    state.customer_lang, _ASK_CUSTOMER_MAP_OR_OPTIONS["en"]
+                ),
+                "lang": state.customer_lang,
+                "payload": {
+                    "map_fallback": True,
+                    "gps": gps,
+                    "candidates": candidates_out,
+                },
+            })
+            trace.append({
+                "step": "delivery",
+                "ms": 1.0,
+                "detail": "low-confidence landmark withheld; ask customer to choose map point or real option",
+                "data": {"status": result_status, "notify_sent": False},
+            })
 
         elif result_status == "ambiguous":
             state.pending_resolution = None
@@ -604,6 +612,8 @@ async def process_utterance(
                 "payload": {
                     "question": question,
                     "candidates": candidates_out,
+                    "gps": gps,
+                    "map_fallback": True,
                     "confirm_or_correct": True,
                 },
             })
@@ -654,14 +664,20 @@ async def process_utterance(
             actions.append({
                 "to": "customer",
                 "kind": "ask",
-                "text": resolved.get("readback", {}).get("text", ""),
+                "text": _ASK_CUSTOMER_MAP_OR_OPTIONS.get(
+                    state.customer_lang, _ASK_CUSTOMER_MAP_OR_OPTIONS["en"]
+                ),
                 "lang": state.customer_lang,
-                "payload": {"candidates": candidates_out},
+                "payload": {
+                    "map_fallback": True,
+                    "gps": gps,
+                    "candidates": candidates_out,
+                },
             })
             trace.append({
                 "step": "delivery",
                 "ms": 1.0,
-                "detail": "ask customer for another landmark",
+                "detail": "ask customer for map point or another nearby match",
                 "data": {"notify_sent": False},
             })
 
@@ -989,6 +1005,122 @@ async def process_utterance(
         "using_demo_data": any(
             bool((entry.get("data") or {}).get("fixture_notice")) for entry in trace
         ),
+    }
+
+
+async def process_selected_pin(
+    state: CallState,
+    point: dict[str, float],
+    place_name: Optional[str],
+    use_fixture: bool,
+    deadline: Optional[Deadline] = None,
+) -> dict[str, Any]:
+    """Accept an explicit customer map tap or a selected nearby OSM option."""
+    started = time.perf_counter()
+    lat, lng = float(point["lat"]), float(point["lng"])
+    radius_m = max(10, min(100, int(round(float(point.get("acc", 25.0))))))
+    digipin = format_digipin(encode_digipin(lat, lng))
+    state.pin = {
+        "lat": lat,
+        "lng": lng,
+        "radius_m": radius_m,
+        "place_name": place_name,
+        "relation_phrase": "customer-selected location",
+    }
+    state.digipin = digipin
+    state.confidence = 0.9
+    state.pin_confirmed = True
+    state.awaiting_customer_location = False
+    state.pending_resolution = None
+    state.customer_phrase = place_name or "Customer selected a map point"
+    state.last_parsed = []
+    state.last_candidates = [{
+        "name": place_name or "Customer selected map point",
+        "lat": lat,
+        "lng": lng,
+        "score": 1.0,
+        "source": "customer_selected",
+        "chosen": True,
+    }]
+    state.last_constraints = []
+
+    trace: list[dict[str, Any]] = [{
+        "step": "customer_selection",
+        "ms": round((time.perf_counter() - started) * 1000, 1),
+        "detail": "customer selected a map point or nearby map result",
+        "data": {
+            "source": "customer_selected",
+            "place_name": place_name,
+            "accuracy_m": radius_m,
+        },
+    }]
+    guide_started = time.perf_counter()
+    guide = await _guide_to_resolved_pin(
+        state, state.pin, state.customer_phrase, use_fixture, deadline,
+    )
+    state.last_guidance = guide
+    trace.append({
+        "step": "translation",
+        "ms": round((time.perf_counter() - guide_started) * 1000, 1),
+        "detail": f"customer selection -> {state.driver_lang}",
+    })
+    payload = _build_notify_payload(state, guide)
+    trace.append({
+        "step": "driver_payload",
+        "ms": 0.0,
+        "detail": "customer-selected location sent to driver",
+        "data": payload,
+    })
+    actions = [
+        {
+            "to": "customer",
+            "kind": "show",
+            "text": _CONFIRMED_TMPL.get(state.customer_lang, _CONFIRMED_TMPL["en"]),
+            "lang": state.customer_lang,
+            "payload": {
+                "pin": state.pin,
+                "digipin": state.digipin,
+                "confidence": state.confidence,
+                "confirmed": True,
+                "candidates": state.last_candidates,
+            },
+        },
+        {
+            "to": "driver",
+            "kind": "notify",
+            "text": payload["body"],
+            "lang": state.driver_lang,
+            "payload": payload,
+        },
+    ]
+    trace.append({
+        "step": "delivery",
+        "ms": 1.0,
+        "detail": "customer-selected location confirmed and sent",
+        "data": {"status": "ok", "notify_sent": True},
+    })
+    state.touch()
+    state.events.append({
+        "ts": time.time(),
+        "speaker": "customer",
+        "lang": state.customer_lang,
+        "intent": "LOCATE_CUSTOMER",
+        "status": "ok",
+        "actions": [{"to": action["to"], "kind": action["kind"], "lang": action["lang"]} for action in actions],
+    })
+    return {
+        "call_id": state.call_id,
+        "intent": "LOCATE_CUSTOMER",
+        "entities": {"manual_selection": True},
+        "status": "ok",
+        "pin": state.pin,
+        "digipin": state.digipin,
+        "confidence": state.confidence,
+        "candidates": state.last_candidates,
+        "constraints": [],
+        "actions": actions,
+        "trace": trace,
+        "using_demo_data": bool(use_fixture),
     }
 
 

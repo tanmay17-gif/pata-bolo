@@ -28,6 +28,8 @@ vi.mock('../voice/tts', () => ({
 }));
 
 const SAMPLE_TOAST: DriverToastData = {
+  id: 'test-location-1',
+  kind: 'resolved',
   title: "Customer Asha's location",
   body: 'Opposite Don Bosco basketball court',
   distance_m: 320,

@@ -226,6 +226,8 @@ export const api = {
       lang: string;
       gps?: GPS | null;
       driver_pos?: GPS | null;
+      selected_pin?: GPS | null;
+      selected_name?: string | null;
       use_fixture?: boolean;
     }
   ) =>

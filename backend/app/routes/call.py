@@ -11,8 +11,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.call_state import create_call, get_call
+from backend.app.config import settings
 from backend.app.deadline import Deadline
-from backend.app.layer import process_utterance
+from backend.app.layer import process_selected_pin, process_utterance
 from backend.app.neighborhood import schedule_prefetch
 
 router = APIRouter()
@@ -37,6 +38,8 @@ class UtteranceRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=500)
     lang: Literal["hi", "en", "mr", "ta"] = "hi"
     gps: Optional[LatLngPoint] = None
+    selected_pin: Optional[LatLngPoint] = None
+    selected_name: Optional[str] = Field(None, max_length=120)
     driver_pos: Optional[LatLngPoint] = None
     use_fixture: Optional[bool] = None
 
@@ -71,12 +74,27 @@ async def call_utterance(call_id: str, req: UtteranceRequest) -> dict:
 
     if req.gps and not (2.5 <= req.gps.lat <= 38.5 and 63.5 <= req.gps.lng <= 99.5):
         raise HTTPException(status_code=400, detail="Location outside India bounds")
+    if req.selected_pin and not (
+        2.5 <= req.selected_pin.lat <= 38.5 and 63.5 <= req.selected_pin.lng <= 99.5
+    ):
+        raise HTTPException(status_code=400, detail="Location outside India bounds")
     if req.gps and req.use_fixture is not True:
         schedule_prefetch(call_id, req.gps.lat, req.gps.lng)
 
     deadline = Deadline.after(8.0)
     started = time.perf_counter()
     try:
+        if req.selected_pin:
+            return await asyncio.wait_for(
+                process_selected_pin(
+                    state=state,
+                    point=req.selected_pin.model_dump(),
+                    place_name=req.selected_name,
+                    use_fixture=settings.use_demo_fixture if req.use_fixture is None else req.use_fixture,
+                    deadline=deadline,
+                ),
+                timeout=8.7,
+            )
         return await asyncio.wait_for(
             process_utterance(
                 state=state,
