@@ -133,16 +133,17 @@ External (all free, no key): OpenStreetMap tiles · Overpass API · Nominatim ·
 
 ---
 
-## Call Layer (`/call`)
+## Call Layer (`/` & `/call`)
 
 The Call Layer demonstrates Pata Bolo mediating a live conversation between a customer and a delivery driver on a single mobile screen:
 
 - **Simulated call**: This is a UI simulation (`"Simulated call. Not connected to a phone network."` is displayed on every screen). It does not connect to any telephony API or phone network.
 - **Flip card UI**: Flips between the **Customer** phone (light surface, mic, transcript bubbles, DIGIPIN card) and the **Driver** phone (dark `#0E1116` surface, Leaflet route map, large landmark-based instruction, `Phir se bolo` / `Pahunch gaya` actions).
+- **Driver asks → Customer answers → Driver toast**: When the driver asks where the customer is (`ASK_LOCATION`) with no confirmed pin, Pata Bolo asks the customer in their language; once a green-confidence pin is placed, only the driver receives a location toast (`notify`) that auto-dismisses after 8 s into the layer strip. Tapping the toast opens a full-screen map sheet with the uncertainty circle, DIGIPIN, "Why this pin", "Open in Maps", and "Copy link". Low-confidence results go through customer confirmation first and never trigger a driver toast.
 - **Auto-follow**: Automatically flips to whichever side Pata Bolo is currently serving (1.2 s minimum dwell); manual flip turns auto-follow off until re-enabled.
-- **Layer strip**: Always-docked 4-node pipeline (`Heard` → `Understood` → `Placed` → `Delivered`) with an expandable sheet showing live step timings (`Trace`) and an architecture view (`How it connects`: Today vs Planned).
-- **Scripted demo & replay**: Tap **Run demo** on `/call` to run the 3-scene scripted Hindi → Tamil call through `/api/call` (with offline fixture fallback in `backend/fixtures/call_script.json`). Use the replay bar to scrub through recorded events at `1×` or `2×`.
-- **Pitch mode**: Open `/call?pitch=1` to hide top-bar chrome, keep the simulated call notice visible, request a screen wake lock, and show a single **Start demo** action.
+- **Layer strip**: Always-docked 4-node pipeline (`Heard` → `Understood` → `Placed` → `Delivered`) with an expandable sheet showing live step timings (`Trace`, including GPS accuracy) and an architecture view (`How it connects`: Today vs Planned).
+- **Scripted demo & replay**: Tap **Run demo** to run the 3-scene scripted Hindi → Tamil call through `/api/call` (with offline fixture fallback in `backend/fixtures/call_script.json`). Use the replay bar to scrub through recorded events at `1×` or `2×`.
+- **Pitch mode**: Open `/?pitch=1` (or `/call?pitch=1`) to hide top-bar chrome, keep the simulated call notice visible, request a screen wake lock, and show a single **Start demo** action.
 
 ---
 

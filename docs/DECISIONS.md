@@ -102,6 +102,9 @@ Vitest v2 is used because the project builds on `vite@5.4` (Vitest v5+ requires 
 **D28: Pitch mode via `?pitch=1`**
 Pitch mode hides the top bar chrome, keeps the simulated call notice visible, shows a single `"Start demo"` CTA, and requests a screen wake lock via `navigator.wakeLock.request('screen')`.
 
+**D29: `notify` action kind and confidence gate**
+When `LOCATE_CUSTOMER` resolves with green confidence (`status == "ok"`), the layer marks `pin_confirmed = True` and emits a `notify` action addressed only to `driver` (carrying title, landmark body, distance, coordinates, radius, DIGIPIN, confidence, and driver link), while the customer receives only `show` ("Sent to driver"). Low-confidence, ambiguous, or teach results stay on the customer face via `ask` and never emit `notify`. `GUIDE_CUSTOMER` is a stub returning `"Not available yet."` without routing the customer.
+
 ---
 
 ## Ambiguities resolved by simplest option
