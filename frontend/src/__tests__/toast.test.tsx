@@ -170,4 +170,97 @@ describe('Driver location toast & map sheet', () => {
       'https://www.google.com/maps/search/?api=1&query=19.025321,72.857667'
     );
   });
+
+  it('replaces the approximate GPS toast with the refined pin under the same toast id', async () => {
+    vi.spyOn(api, 'createCall').mockResolvedValue({
+      call_id: 'test-call-refine',
+      customer_lang: 'hi',
+      driver_lang: 'en',
+    });
+    let completeUtterance!: (value: Awaited<ReturnType<typeof api.callUtterance>>) => void;
+    const utteranceRequest = vi.spyOn(api, 'callUtterance').mockImplementation(
+      () => new Promise(resolve => { completeUtterance = resolve; })
+    );
+    const existingGeolocation = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
+    let unmount = () => {};
+    const gpsFix = {
+      coords: { latitude: 19.025, longitude: 72.858, accuracy: 35 },
+    } as GeolocationPosition;
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (onSuccess: PositionCallback) => onSuccess(gpsFix),
+        watchPosition: (onSuccess: PositionCallback) => { onSuccess(gpsFix); return 1; },
+        clearWatch: vi.fn(),
+      },
+    });
+
+    try {
+      const rendered = render(
+        <MemoryRouter>
+          <CallPage />
+        </MemoryRouter>
+      );
+      const { container } = rendered;
+      unmount = rendered.unmount;
+
+      await act(async () => {
+        fireEvent.click(screen.getByText(/Near a bank and behind a temple/i));
+      });
+      await waitFor(() => expect(utteranceRequest).toHaveBeenCalled());
+      const interimToast = container.querySelector('.driver-toast') as HTMLButtonElement;
+      expect(interimToast.classList.contains('approximate')).toBe(true);
+      const toastId = interimToast.dataset.toastId;
+      expect(toastId).toMatch(/^location-/);
+      expect(interimToast.textContent).toContain('Approximate location (GPS, ±35 m)');
+
+      await act(async () => {
+        completeUtterance({
+          call_id: 'test-call-refine',
+          intent: 'LOCATE_CUSTOMER',
+          entities: {},
+          status: 'ok',
+          pin: { lat: 19.025321, lng: 72.857667, radius_m: 32 },
+          digipin: '4P3JK79M2Q',
+          confidence: 0.91,
+          candidates: [],
+          constraints: [],
+          actions: [{
+            to: 'driver',
+            kind: 'notify',
+            text: 'Opposite Sunrise College',
+            lang: 'en',
+            payload: {
+              title: 'Refined location',
+              body: 'Opposite Sunrise College',
+              lat: 19.025321,
+              lng: 72.857667,
+              radius_m: 32,
+              digipin: '4P3JK79M2Q',
+              confidence: 0.91,
+            },
+          }],
+          trace: [],
+        });
+      });
+
+      await waitFor(() => {
+        const refinedToast = container.querySelector('.driver-toast') as HTMLButtonElement;
+        expect(refinedToast.classList.contains('approximate')).toBe(false);
+        expect(refinedToast.textContent).toContain('Refined location');
+      });
+      const refinedToast = container.querySelector('.driver-toast') as HTMLButtonElement;
+      expect(refinedToast.dataset.toastId).toBe(toastId);
+      fireEvent.click(refinedToast);
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.textContent).toContain('Refined location');
+      const refinedMap = dialog.querySelector('[data-testid="mock-map"]');
+      expect(refinedMap?.getAttribute('data-lat')).toBe('19.025321');
+      expect(refinedMap?.getAttribute('data-lng')).toBe('72.857667');
+    } finally {
+      unmount();
+      if (existingGeolocation) Object.defineProperty(navigator, 'geolocation', existingGeolocation);
+      else Reflect.deleteProperty(navigator, 'geolocation');
+    }
+  });
 });

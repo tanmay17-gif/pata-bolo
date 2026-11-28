@@ -592,6 +592,7 @@ export function DriverToast({
     <button
       type="button"
       className={'driver-toast' + (toast.kind === 'approximate' ? ' approximate' : '')}
+      data-toast-id={toast.id}
       role="status"
       aria-live="polite"
       onClick={onOpen}
@@ -601,7 +602,7 @@ export function DriverToast({
       {content}
     </button>
   ) : (
-    <div className="driver-toast driver-toast-static" role="status" aria-live="polite">
+    <div className="driver-toast driver-toast-static" data-toast-id={toast.id} role="status" aria-live="polite">
       {content}
     </div>
   );
