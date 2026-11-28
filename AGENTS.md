@@ -39,8 +39,8 @@ No environment variables needed. The app starts and shows its main screen immedi
 ## Test counts
 
 ```
-139 pytest tests passing (backend/tests/)
-11 vitest tests passing (frontend/src/__tests__/)
+149 pytest tests passing (backend/tests/)
+12 vitest tests passing (frontend/src/__tests__/)
 npm run build: clean (tsc + vite)
 ```
 
