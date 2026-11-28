@@ -25,7 +25,7 @@
     "after": ["ke baad", "के बाद", "baad mein"]
   },
   "en": {
-    "front_or_opposite": ["right in front of", "in front of"],
+      "front_or_opposite": ["right in front of", "in front of", "in front"],
     "opposite": ["opposite to", "opposite", "across from", "facing"],
     "behind": ["right behind", "at the back of", "behind"],
     "near": ["next to", "close to", "near to", "near", "beside", "adjacent to", "by"],
@@ -58,7 +58,7 @@
       "osm_tags": [{"amenity": "place_of_worship"}]
     },
     "school": {
-      "keywords": ["school", "vidyalaya", "शाळा", "शाळे", "शाला", "स्कूल", "பள்ளி"],
+      "keywords": ["school", "vidyalaya", "college", "कॉलेज", "कालेज", "शाळा", "शाळे", "शाला", "स्कूल", "பள்ளி", "கல்லூரி"],
       "osm_tags": [{"amenity": "school"}, {"amenity": "college"}]
     },
     "hospital": {

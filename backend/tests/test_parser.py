@@ -116,6 +116,16 @@ def test_tamil_opposite():
     assert result[0]["relation"] == "front_or_opposite"
 
 
+def test_phonetic_devanagari_english_relation_and_college_category():
+    result = parse_transcript("इन फ्रंट का Sharma कॉलेज", "hi")
+    assert len(result) == 1
+    assert result[0]["text"] == "sharma"
+    assert result[0]["name_query"] == "sharma"
+    assert result[0]["name_query_latin"] == "sharma"
+    assert result[0]["category"] == "school"
+    assert result[0]["relation"] == "front_or_opposite"
+
+
 def test_multiple_landmarks():
     result = parse_transcript("Hari Sweets ke saamne hoon, neele mandir ke peeche", "hi")
     assert len(result) == 2

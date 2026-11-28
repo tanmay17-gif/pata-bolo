@@ -448,6 +448,7 @@ async def resolve_location(
     for landmark_index, lm in enumerate(parsed):
         spoken_text = str(lm.get("text", "")).strip()
         name_query = str(lm.get("name_query") or "").strip() or None
+        latin_name_query = str(lm.get("name_query_latin") or "").strip() or None
         category = lm.get("category")
         hints = lm.get("hints") or {}
         scored: list[dict[str, Any]] = []
@@ -516,15 +517,19 @@ async def resolve_location(
                 lat, lng, used_radius, name_query, category_tags, **overpass_args,
             )),
         ]
-        fallback_query = name_query or spoken_text
-        if fallback_query and not use_fixture and not local_confident:
+        fallback_queries: list[str] = []
+        for query in (name_query or spoken_text, latin_name_query):
+            if query and all(query.casefold() != existing.casefold() for existing in fallback_queries):
+                fallback_queries.append(query)
+        if fallback_queries and not use_fixture and not local_confident:
             search_args = {"lat": lat, "lng": lng, "radius_m": 3000, "trace": trace}
             if deadline is not None:
                 search_args["deadline"] = deadline
-            lookup_tasks.extend([
-                ("photon", search_photon(fallback_query, limit=50, **search_args)),
-                ("nominatim", search_nominatim(fallback_query, **search_args)),
-            ])
+            for fallback_query in fallback_queries:
+                lookup_tasks.extend([
+                    ("photon", search_photon(fallback_query, limit=50, **search_args)),
+                    ("nominatim", search_nominatim(fallback_query, **search_args)),
+                ])
 
         lookup_results = await asyncio.gather(
             *(task for _, task in lookup_tasks),

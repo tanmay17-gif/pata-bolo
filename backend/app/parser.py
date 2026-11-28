@@ -14,6 +14,10 @@ import unicodedata
 from pathlib import Path
 from typing import List, Optional
 
+from indic_transliteration.sanscript import (
+    BENGALI, DEVANAGARI, GUJARATI, GURMUKHI, IAST, KANNADA,
+    MALAYALAM, ORIYA, TAMIL, TELUGU, transliterate,
+)
 from pydantic import BaseModel
 
 # ── Load lexicon ─────────────────────────────────────────────────────────────
@@ -21,6 +25,20 @@ _LEXICON_PATH = Path(__file__).parent / "lexicon.json"
 with _LEXICON_PATH.open(encoding="utf-8") as _f:
     LEXICON: dict = json.load(_f)
 CATEGORY_LEXICON: dict[str, dict] = LEXICON.get("categories", {})
+
+_SCRIPT_SCHEMES = (
+    (0x0900, 0x097F, DEVANAGARI), (0x0980, 0x09FF, BENGALI),
+    (0x0A00, 0x0A7F, GURMUKHI), (0x0A80, 0x0AFF, GUJARATI),
+    (0x0B00, 0x0B7F, ORIYA), (0x0B80, 0x0BFF, TAMIL),
+    (0x0C00, 0x0C7F, TELUGU), (0x0C80, 0x0CFF, KANNADA),
+    (0x0D00, 0x0D7F, MALAYALAM),
+)
+_PHONETIC_WORDS = {
+    "ina": "in", "franta": "front", "frant": "front",
+    "koleja": "college", "kolej": "college", "skula": "school",
+    "bainka": "bank", "banka": "bank", "niyara": "near",
+    "neksta": "next", "bihainda": "behind",
+}
 
 # ── Filler words to strip ────────────────────────────────────────────────────
 _FILLERS = [
@@ -82,6 +100,7 @@ class ParsedLandmark(BaseModel):
     relation: str
     category: Optional[str] = None
     name_query: Optional[str] = None
+    name_query_latin: Optional[str] = None
     hints: dict = {}
     extras: dict = {}
 
@@ -95,6 +114,48 @@ def _normalise(text: str) -> str:
     return text
 
 
+def _phonetic_form(text: str) -> str:
+    """Transliterate Indic words and fold common phonetic spellings for lookup."""
+    words: list[str] = []
+    for token in unicodedata.normalize("NFKC", text).lower().split():
+        scheme = next(
+            (scheme for low, high, scheme in _SCRIPT_SCHEMES
+             if any(low <= ord(char) <= high for char in token)),
+            None,
+        )
+        if scheme is not None:
+            try:
+                token = transliterate(token, scheme, IAST).lower()
+            except Exception:
+                pass
+        token = token.replace("aॉ", "o")
+        token = token.replace("ph", "f").replace("ṃ", "n").replace("ṁ", "n")
+        token = token.replace("ṭ", "t").replace("ḍ", "d").replace("ṇ", "n")
+        token = token.replace("ś", "sh").replace("ṣ", "sh").replace("ñ", "n")
+        token = token.replace("ā", "a").replace("ī", "i").replace("ū", "u")
+        token = token.replace("ē", "e").replace("ō", "o").replace("è", "e")
+        token = "".join(
+            char for char in unicodedata.normalize("NFKD", token)
+            if not unicodedata.combining(char)
+        )
+        token = re.sub(r"[^\w'-]+", "", token, flags=re.UNICODE)
+        token = _PHONETIC_WORDS.get(token, token)
+        if token:
+            words.append(token)
+    return " ".join(words)
+
+
+def _infer_phonetic_category(text: str) -> Optional[str]:
+    query_tokens = set(_phonetic_form(text).split())
+    if not query_tokens:
+        return None
+    for category, config in CATEGORY_LEXICON.items():
+        for keyword in config.get("keywords", []):
+            if query_tokens.intersection(_phonetic_form(str(keyword)).split()):
+                return category
+    return None
+
+
 def _infer_category(text: str) -> Optional[str]:
     tl = unicodedata.normalize("NFKC", text).lower()
     matches: list[tuple[int, str]] = []
@@ -105,7 +166,7 @@ def _infer_category(text: str) -> Optional[str]:
             pattern = r"(?<!\w)" + re.escape(kw.lower()) + r"(?!\w)"
             if re.search(pattern, tl, flags=re.UNICODE):
                 matches.append((len(kw), category))
-    return max(matches, default=(0, None))[1]
+    return max(matches, default=(0, None))[1] or _infer_phonetic_category(text)
 
 
 def _strip_word(text: str, word: str) -> str:
@@ -198,6 +259,7 @@ def _build_all_markers(lang: str) -> list[tuple[str, str, str]]:
     position is 'pre' (en) or 'post' (others).
     """
     result = []
+    result.append(("front_or_opposite", "in front", "pre"))
     langs = ["en", lang] if lang != "en" else ["en"]
     for lng in langs:
         lang_markers = LEXICON.get(lng, {})
@@ -217,7 +279,7 @@ def _split_by_comma_and_conjunctions(text: str) -> list[str]:
 
 def _clean_landmark_text(text: str) -> str:
     """Clean leading/trailing connectors without harming the core landmark name."""
-    text = re.sub(r"^(?:in|at|on|near|of|the|a|an)\s+", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"^(?:in|at|on|near|of|the|a|an|ke|ki|ka|के|की|का)\s+", "", text, flags=re.IGNORECASE | re.UNICODE)
     text = re.sub(r"\s+(?:ke|ki|ka|wali|wale|gali|mein|के|की|का|च्या|चा|ची)$", "", text, flags=re.IGNORECASE | re.UNICODE)
     # Remove Marathi genitive suffix if trailing directly (e.g. शाळेच्या -> शाळे)
     text = re.sub(r"च्या$", "", text)
@@ -294,12 +356,72 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
                 relation=relation,
                 category=category,
                 name_query=_name_query_without_categories(cleaned, category) or None,
+                name_query_latin=_phonetic_form(_name_query_without_categories(cleaned, category) or cleaned) or None,
                 hints=hints,
                 extras=extras,
             )
             landmarks.append(lm.model_dump())
             matched = True
             break
+
+        if not matched:
+            # The ASR often writes borrowed English words in an Indic script.
+            # Match relations in a phonetic view, then recover the original
+            # words so display and geocoder lookup retain the user's spelling.
+            phonetic_segment = _phonetic_form(segment)
+            original_words = segment.split()
+            phonetic_words = phonetic_segment.split()
+            for relation, marker, position in all_markers:
+                phonetic_marker = _phonetic_form(marker)
+                if not phonetic_marker or phonetic_marker not in phonetic_segment:
+                    continue
+                marker_at = phonetic_segment.find(phonetic_marker)
+                marker_end = marker_at + len(phonetic_marker)
+                if len(original_words) == len(phonetic_words):
+                    start_word = len(phonetic_segment[:marker_at].split())
+                    end_word = len(phonetic_segment[:marker_end].split())
+                    lm_text = " ".join(
+                        original_words[end_word:] if position == "pre"
+                        else original_words[:start_word]
+                    )
+                    remainder = " ".join(
+                        original_words[:start_word] if position == "pre"
+                        else original_words[end_word:]
+                    )
+                else:
+                    lm_text = (
+                        phonetic_segment[marker_end:].strip()
+                        if position == "pre"
+                        else phonetic_segment[:marker_at].strip()
+                    )
+                    remainder = ""
+                lm_text = _clean_landmark_text(lm_text)
+                if not lm_text:
+                    continue
+                extras_lm, lm_text = _extract_extras(lm_text)
+                extras_rem, _ = _extract_extras(remainder)
+                hints, lm_text = _extract_hints(lm_text)
+                category = (
+                    _infer_category(lm_text)
+                    or _infer_phonetic_category(lm_text)
+                    or _infer_category(segment)
+                    or _infer_phonetic_category(segment)
+                )
+                cleaned = _clean_landmark_text(lm_text)
+                if not cleaned:
+                    continue
+                name_query = _name_query_without_categories(cleaned, category) or None
+                landmarks.append(ParsedLandmark(
+                    text=name_query or cleaned,
+                    relation=relation,
+                    category=category,
+                    name_query=name_query,
+                    name_query_latin=_phonetic_form(name_query or cleaned) or None,
+                    hints=hints,
+                    extras={**extras_lm, **extras_rem},
+                ).model_dump())
+                matched = True
+                break
 
         if not matched and segment:
             extras, seg = _extract_extras(segment)
@@ -318,11 +440,13 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
             if area_hint and seg_clean.lower() != area_hint.lower():
                 extras["area_hint"] = area_hint
             category = _infer_category(seg_clean)
+            category = category or _infer_phonetic_category(seg_clean)
             landmarks.append(ParsedLandmark(
                 text=seg_clean,
                 relation="near",
                 category=category,
                 name_query=_name_query_without_categories(seg_clean, category) or None,
+                name_query_latin=_phonetic_form(_name_query_without_categories(seg_clean, category) or seg_clean) or None,
                 hints=hints,
                 extras=extras,
             ).model_dump())
