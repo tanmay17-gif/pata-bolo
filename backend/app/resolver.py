@@ -110,6 +110,14 @@ def _prepare_name(name: str) -> str:
                 name = transliterate(name, scheme, IAST)
             except Exception:
                 pass
+            if scheme in (DEVANAGARI, GURMUKHI):
+                # Match colloquial spellings while keeping IAST-style forms
+                # usable through the same fuzzy path.
+                name = re.sub(
+                    r"([āīū])([bcdfghjklmnpqrstvwxyz])a(?=[bcdfghjklmnpqrstvwxyz])",
+                    r"\1\2",
+                    name,
+                )
             break
     name = _fold_name_spelling(name)
     return re.sub(r"[^\w]+", " ", name, flags=re.UNICODE).strip()

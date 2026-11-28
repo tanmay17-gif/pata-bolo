@@ -63,6 +63,7 @@ async def test_osm_family_requests_share_identifying_headers_and_service_paramet
 
 @pytest.mark.asyncio
 async def test_overpass_406_and_hung_mirrors_fall_back_to_photon(monkeypatch):
+    from backend.app import overpass
     from backend.app.parser import parse_transcript
     from backend.app.resolver import resolve_location
 
@@ -74,6 +75,9 @@ async def test_overpass_406_and_hung_mirrors_fall_back_to_photon(monkeypatch):
     monkeypatch.setattr(settings, "overpass_urls", ",".join([reject_url, *hang_urls]))
     monkeypatch.setattr(settings, "nominatim_url", "https://nominatim.test")
     monkeypatch.setattr(settings, "public_url", "https://pata.example")
+    # This test intentionally fans out four geocoder calls in one fresh
+    # pytest loop; avoid carrying the app-wide semaphore's loop binding.
+    monkeypatch.setattr(overpass, "upstream_semaphore", asyncio.Semaphore(8))
     never = asyncio.Event()
     seen: list[httpx.Request] = []
 
@@ -87,7 +91,11 @@ async def test_overpass_406_and_hung_mirrors_fall_back_to_photon(monkeypatch):
         if host == "photon.komoot.io":
             return httpx.Response(200, json={"features": [{
                 "geometry": {"coordinates": [77.0, 12.0]},
-                "properties": {"name": "Sunrise College", "osm_key": "amenity", "osm_value": "school"},
+                "properties": {
+                    "name": "Guru Nanak Khalsa College",
+                    "osm_key": "amenity",
+                    "osm_value": "school",
+                },
             }]}, request=request)
         if host == "nominatim.test":
             return httpx.Response(200, json=[], request=request)
@@ -97,7 +105,7 @@ async def test_overpass_406_and_hung_mirrors_fall_back_to_photon(monkeypatch):
     trace: list[dict] = []
     started = time.perf_counter()
     result = await resolve_location(
-        parsed=parse_transcript("Sunrise College ke saamne hoon", "hi"),
+        parsed=parse_transcript("खालसा कॉलेज के नीचे", "hi"),
         gps={"lat": 12.0, "lng": 77.0, "acc": 20.0},
         lang="hi",
         whisper=False,
@@ -110,7 +118,11 @@ async def test_overpass_406_and_hung_mirrors_fall_back_to_photon(monkeypatch):
     )
 
     assert time.perf_counter() - started < 5.5
-    assert result["status"] == "ok"
+    assert result["status"] == "ok", (
+        result.get("status"),
+        [(row.get("step"), row.get("detail"), row.get("data", {}).get("sources")) for row in trace],
+        [(request.url.host, request.url.params.get("q")) for request in seen],
+    )
     assert "photon" in result["candidate_sources"]
     http_rows = [row["data"] for row in trace if row.get("step") == "upstream_http"]
     assert any(row.get("http_status") == 406 for row in http_rows)
@@ -119,6 +131,10 @@ async def test_overpass_406_and_hung_mirrors_fall_back_to_photon(monkeypatch):
         [request.url.host for request in seen],
     )
     assert all(request.headers.get("user-agent", "").startswith("PataBolo/1.0") for request in seen)
+    assert any(
+        request.url.host == "photon.komoot.io" and request.url.params.get("q") == "khalsa"
+        for request in seen
+    )
 
 
 @pytest.mark.asyncio

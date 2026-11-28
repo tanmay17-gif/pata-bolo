@@ -126,6 +126,16 @@ def test_phonetic_devanagari_english_relation_and_college_category():
     assert result[0]["relation"] == "front_or_opposite"
 
 
+def test_devanagari_name_lookup_drops_academic_schwa_for_common_place_spelling():
+    result = parse_transcript("खालसा कॉलेज के नीचे", "hi")
+    assert len(result) == 1
+    assert result[0]["text"] == "खालसा कॉलेज"
+    assert result[0]["name_query"] == "खालसा"
+    assert result[0]["name_query_latin"] == "khalsa"
+    assert result[0]["category"] == "school"
+    assert result[0]["relation"] == "below"
+
+
 def test_multiple_landmarks():
     result = parse_transcript("Hari Sweets ke saamne hoon, neele mandir ke peeche", "hi")
     assert len(result) == 2

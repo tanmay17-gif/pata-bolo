@@ -114,7 +114,7 @@ def _normalise(text: str) -> str:
     return text
 
 
-def _phonetic_form(text: str) -> str:
+def _phonetic_form(text: str, *, name_lookup: bool = False) -> str:
     """Transliterate Indic words and fold common phonetic spellings for lookup."""
     words: list[str] = []
     for token in unicodedata.normalize("NFKC", text).lower().split():
@@ -128,6 +128,17 @@ def _phonetic_form(text: str) -> str:
                 token = transliterate(token, scheme, IAST).lower()
             except Exception:
                 pass
+        if name_lookup and scheme in (DEVANAGARI, GURMUKHI):
+            # Academic transliteration preserves inherent Hindi schwas,
+            # while place databases often use colloquial spellings. Drop a
+            # schwa after a long vowel when
+            # it sits before another consonant, retaining the original-script
+            # query as a separate lookup form.
+            token = re.sub(
+                r"([āīū])([bcdfghjklmnpqrstvwxyz])a(?=[bcdfghjklmnpqrstvwxyz])",
+                r"\1\2",
+                token,
+            )
         token = token.replace("aॉ", "o")
         token = token.replace("ph", "f").replace("ṃ", "n").replace("ṁ", "n")
         token = token.replace("ṭ", "t").replace("ḍ", "d").replace("ṇ", "n")
@@ -356,7 +367,10 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
                 relation=relation,
                 category=category,
                 name_query=_name_query_without_categories(cleaned, category) or None,
-                name_query_latin=_phonetic_form(_name_query_without_categories(cleaned, category) or cleaned) or None,
+                name_query_latin=_phonetic_form(
+                    _name_query_without_categories(cleaned, category) or cleaned,
+                    name_lookup=True,
+                ) or None,
                 hints=hints,
                 extras=extras,
             )
@@ -416,7 +430,7 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
                     relation=relation,
                     category=category,
                     name_query=name_query,
-                    name_query_latin=_phonetic_form(name_query or cleaned) or None,
+                    name_query_latin=_phonetic_form(name_query or cleaned, name_lookup=True) or None,
                     hints=hints,
                     extras={**extras_lm, **extras_rem},
                 ).model_dump())
@@ -446,7 +460,10 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
                 relation="near",
                 category=category,
                 name_query=_name_query_without_categories(seg_clean, category) or None,
-                name_query_latin=_phonetic_form(_name_query_without_categories(seg_clean, category) or seg_clean) or None,
+                name_query_latin=_phonetic_form(
+                    _name_query_without_categories(seg_clean, category) or seg_clean,
+                    name_lookup=True,
+                ) or None,
                 hints=hints,
                 extras=extras,
             ).model_dump())
