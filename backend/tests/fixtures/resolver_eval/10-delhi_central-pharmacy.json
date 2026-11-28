@@ -1,0 +1,123 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:36Z",
+  "query": {
+    "q": "pharmacy",
+    "lat": 28.6328,
+    "lon": 77.2197,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 12052474063,
+        "osm_key": "amenity",
+        "osm_value": "pharmacy",
+        "type": "house",
+        "name": "Apollo Pharmacy",
+        "street": "Bangla Sahib Road",
+        "locality": "Palika Niketan",
+        "district": "DIZ Area",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110055",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2085135,
+          28.6337258
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 12052474063,
+        "osm_key": "shop",
+        "osm_value": "chemist",
+        "type": "house",
+        "name": "Apollo Pharmacy",
+        "street": "Bangla Sahib Road",
+        "locality": "Palika Niketan",
+        "district": "DIZ Area",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110055",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2085135,
+          28.6337258
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 14398243555,
+        "osm_key": "amenity",
+        "osm_value": "pharmacy",
+        "type": "house",
+        "name": "Care Pharmacy",
+        "street": "Pusa Road",
+        "district": "Karol Bagh",
+        "county": "Central Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110060",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.1789261,
+          28.6424495
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 12052474063,
+      "tags": {
+        "name": "Apollo Pharmacy",
+        "amenity": "pharmacy"
+      },
+      "lat": 28.6337258,
+      "lon": 77.2085135
+    },
+    {
+      "type": "node",
+      "id": 12052474063,
+      "tags": {
+        "name": "Apollo Pharmacy",
+        "shop": "chemist"
+      },
+      "lat": 28.6337258,
+      "lon": 77.2085135
+    },
+    {
+      "type": "node",
+      "id": 14398243555,
+      "tags": {
+        "name": "Care Pharmacy",
+        "amenity": "pharmacy"
+      },
+      "lat": 28.6424495,
+      "lon": 77.1789261
+    }
+  ]
+}

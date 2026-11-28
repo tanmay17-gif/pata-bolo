@@ -1,0 +1,379 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:32Z",
+  "query": {
+    "q": "bus station",
+    "lat": 12.9768,
+    "lon": 77.5901,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1809771508,
+        "osm_key": "amenity",
+        "osm_value": "bus_station",
+        "type": "house",
+        "name": "SRS Bus Station",
+        "street": "Sheshadri Road",
+        "locality": "Gandhinagar",
+        "district": "Nehru Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560009",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5760204,
+          12.9803795
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 596446558,
+        "osm_key": "highway",
+        "osm_value": "bus_stop",
+        "type": "house",
+        "name": "Shivajinagar Bus Station",
+        "street": "Shivajinagar Bus Station Subway",
+        "locality": "Tasker Town",
+        "district": "Shivajinagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6031044,
+          12.9834081
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1809771510,
+        "osm_key": "amenity",
+        "osm_value": "bus_station",
+        "type": "house",
+        "name": "VRL Bus Station",
+        "street": "Sheshadri Road",
+        "locality": "Gandhinagar",
+        "district": "Nehru Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560009",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5754733,
+          12.9803246
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 208748260,
+        "osm_key": "amenity",
+        "osm_value": "bus_station",
+        "type": "house",
+        "name": "Shivajinagar Bus Station",
+        "street": "Bowring Hospital Road",
+        "locality": "Tasker Town",
+        "district": "Shivajinagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560001",
+        "countrycode": "IN",
+        "extent": [
+          77.602653,
+          12.98417,
+          77.6034998,
+          12.9822473
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6029466,
+          12.9831026
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2398074914,
+        "osm_key": "highway",
+        "osm_value": "bus_stop",
+        "type": "house",
+        "name": "Kempegowda Bus Station",
+        "street": "Bay 1",
+        "locality": "Gandhinagar",
+        "district": "Nehru Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560009",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5723936,
+          12.9779079
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 239832511,
+        "osm_key": "amenity",
+        "osm_value": "bus_station",
+        "type": "house",
+        "name": "Kempegowda Bus Station",
+        "street": "Majestic Foot Over Bridge",
+        "locality": "Gandhinagar",
+        "district": "Nehru Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560009",
+        "countrycode": "IN",
+        "extent": [
+          77.5710781,
+          12.9787301,
+          77.5737719,
+          12.9775767
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5721851,
+          12.9781847
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 9786123499,
+        "osm_key": "highway",
+        "osm_value": "bus_stop",
+        "type": "house",
+        "name": "East Railway Station Bus Stop",
+        "street": "Pottery Road",
+        "locality": "Sagayapura",
+        "district": "Sagayapuram",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560005",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6185274,
+          13.0015767
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 326201186,
+        "osm_key": "amenity",
+        "osm_value": "bus_station",
+        "type": "house",
+        "name": "Viveknagar Bus Station",
+        "street": "4th Cross Road",
+        "locality": "Viveknagar",
+        "district": "Vannarpet",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560047",
+        "countrycode": "IN",
+        "extent": [
+          77.6225229,
+          12.9544758,
+          77.6228681,
+          12.954214
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6226955,
+          12.9543449
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 490824219,
+        "osm_key": "amenity",
+        "osm_value": "bus_station",
+        "type": "house",
+        "name": "N. R. Colony Bus Station",
+        "street": "Subbrama Chetty Road",
+        "locality": "NR Colony",
+        "district": "N.R Colony",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560004",
+        "countrycode": "IN",
+        "extent": [
+          77.5688612,
+          12.9381582,
+          77.5691909,
+          12.9379823
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5690356,
+          12.9380719
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 1809771508,
+      "tags": {
+        "name": "SRS Bus Station",
+        "amenity": "bus_station"
+      },
+      "lat": 12.9803795,
+      "lon": 77.5760204
+    },
+    {
+      "type": "node",
+      "id": 596446558,
+      "tags": {
+        "name": "Shivajinagar Bus Station",
+        "highway": "bus_stop"
+      },
+      "lat": 12.9834081,
+      "lon": 77.6031044
+    },
+    {
+      "type": "node",
+      "id": 1809771510,
+      "tags": {
+        "name": "VRL Bus Station",
+        "amenity": "bus_station"
+      },
+      "lat": 12.9803246,
+      "lon": 77.5754733
+    },
+    {
+      "type": "way",
+      "id": 208748260,
+      "tags": {
+        "name": "Shivajinagar Bus Station",
+        "amenity": "bus_station"
+      },
+      "center": {
+        "lat": 12.9831026,
+        "lon": 77.6029466
+      }
+    },
+    {
+      "type": "node",
+      "id": 2398074914,
+      "tags": {
+        "name": "Kempegowda Bus Station",
+        "highway": "bus_stop"
+      },
+      "lat": 12.9779079,
+      "lon": 77.5723936
+    },
+    {
+      "type": "way",
+      "id": 239832511,
+      "tags": {
+        "name": "Kempegowda Bus Station",
+        "amenity": "bus_station"
+      },
+      "center": {
+        "lat": 12.9781847,
+        "lon": 77.5721851
+      }
+    },
+    {
+      "type": "node",
+      "id": 9786123499,
+      "tags": {
+        "name": "East Railway Station Bus Stop",
+        "highway": "bus_stop"
+      },
+      "lat": 13.0015767,
+      "lon": 77.6185274
+    },
+    {
+      "type": "way",
+      "id": 326201186,
+      "tags": {
+        "name": "Viveknagar Bus Station",
+        "amenity": "bus_station"
+      },
+      "center": {
+        "lat": 12.9543449,
+        "lon": 77.6226955
+      }
+    },
+    {
+      "type": "way",
+      "id": 490824219,
+      "tags": {
+        "name": "N. R. Colony Bus Station",
+        "amenity": "bus_station"
+      },
+      "center": {
+        "lat": 12.9380719,
+        "lon": 77.5690356
+      }
+    }
+  ]
+}

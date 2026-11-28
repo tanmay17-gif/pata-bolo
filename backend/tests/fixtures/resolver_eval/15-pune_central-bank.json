@@ -1,0 +1,594 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:44Z",
+  "query": {
+    "q": "bank",
+    "lat": 18.5204,
+    "lon": 73.8567,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11771854003,
+        "osm_key": "amenity",
+        "osm_value": "atm",
+        "type": "house",
+        "name": "Bank of Maharashtra ATM",
+        "street": "Narubhau Limaye Path",
+        "district": "Deccan Gymkhana",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411004",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8430256,
+          18.517154
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 5832548485,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Maharashtra",
+        "street": "Lokmanya Tilak Marg",
+        "district": "Sadashiv Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "MH",
+        "country": "India",
+        "postcode": "411030",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8517231,
+          18.5067109
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 3699871696,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Maharashtra",
+        "street": "Jangli Maharaj Path",
+        "district": "Deccan Gymkhana",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411004",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8434229,
+          18.517538
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 5832547679,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Lokmanya Tilak Marg",
+        "district": "Swargate",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8556592,
+          18.5035347
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 3657496170,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Gopal Krushna Gokhale Path",
+        "district": "Deccan Gymkhana",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411004",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8413081,
+          18.523593
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2859985517,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Karve Road",
+        "district": "Deccan Gymkhana",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411004",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8396023,
+          18.5129298
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 5832438805,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Bhandarkar Path",
+        "district": "Deccan Gymkhana",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411004",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8368891,
+          18.5179942
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2207888045,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Maharashtra",
+        "street": "Lalbahadur Shashtri Marg",
+        "district": "Navi Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8438975,
+          18.5081241
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 3379398637,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Maharashtra",
+        "street": "Dr. Ketkar Path",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8341286,
+          18.5160755
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 5324848124,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Maharashtra",
+        "street": "Dr. Ketkar Path",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8340779,
+          18.515953
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 13955619805,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Gurudwara Road",
+        "district": "Pune Cantonment",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8799706,
+          18.5137834
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 6201856576,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "housenumber": "174",
+        "name": "Bank of Maharashtra",
+        "street": "Dhole Patil Road",
+        "locality": "Bund Garden T.P.S",
+        "district": "Somwar Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8761144,
+          18.5347565
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11820010812,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Maharashtra",
+        "street": "Bharatiya Vidyabhavan Marg",
+        "district": "Model Colony",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411016",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8304604,
+          18.5318001
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1271226874,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Paud Road",
+        "locality": "Kothrud",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411051",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8203842,
+          18.5101644
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2787987411,
+        "osm_key": "amenity",
+        "osm_value": "atm",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Karve Road",
+        "locality": "Kothrud",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411051",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8200655,
+          18.5032107
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 14335765201,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Shiv Darshan Road",
+        "district": "Sahakar Nagar",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8542511,
+          18.4810828
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 11771854003,
+      "tags": {
+        "name": "Bank of Maharashtra ATM",
+        "amenity": "atm"
+      },
+      "lat": 18.517154,
+      "lon": 73.8430256
+    },
+    {
+      "type": "node",
+      "id": 5832548485,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 18.5067109,
+      "lon": 73.8517231
+    },
+    {
+      "type": "node",
+      "id": 3699871696,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 18.517538,
+      "lon": 73.8434229
+    },
+    {
+      "type": "node",
+      "id": 5832547679,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 18.5035347,
+      "lon": 73.8556592
+    },
+    {
+      "type": "node",
+      "id": 3657496170,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 18.523593,
+      "lon": 73.8413081
+    },
+    {
+      "type": "node",
+      "id": 2859985517,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 18.5129298,
+      "lon": 73.8396023
+    },
+    {
+      "type": "node",
+      "id": 5832438805,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 18.5179942,
+      "lon": 73.8368891
+    },
+    {
+      "type": "node",
+      "id": 2207888045,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 18.5081241,
+      "lon": 73.8438975
+    },
+    {
+      "type": "node",
+      "id": 3379398637,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 18.5160755,
+      "lon": 73.8341286
+    },
+    {
+      "type": "node",
+      "id": 5324848124,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 18.515953,
+      "lon": 73.8340779
+    },
+    {
+      "type": "node",
+      "id": 13955619805,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 18.5137834,
+      "lon": 73.8799706
+    },
+    {
+      "type": "node",
+      "id": 6201856576,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 18.5347565,
+      "lon": 73.8761144
+    },
+    {
+      "type": "node",
+      "id": 11820010812,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 18.5318001,
+      "lon": 73.8304604
+    },
+    {
+      "type": "node",
+      "id": 1271226874,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 18.5101644,
+      "lon": 73.8203842
+    },
+    {
+      "type": "node",
+      "id": 2787987411,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "atm"
+      },
+      "lat": 18.5032107,
+      "lon": 73.8200655
+    },
+    {
+      "type": "node",
+      "id": 14335765201,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 18.4810828,
+      "lon": 73.8542511
+    }
+  ]
+}

@@ -1,0 +1,382 @@
+[
+  {
+    "id": "01-bengaluru_cbd-bank",
+    "area": "Bengaluru CBD",
+    "area_id": "bengaluru_cbd",
+    "language": "hi",
+    "transcript": "Bank of Baroda bank ke paas",
+    "landmark_name": "Bank of Baroda",
+    "category": "bank",
+    "true_location": {
+      "lat": 12.9740685,
+      "lng": 77.5792924
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 4308220071,
+      "url": "https://www.openstreetmap.org/node/4308220071"
+    },
+    "snapshot": "01-bengaluru_cbd-bank.json"
+  },
+  {
+    "id": "02-bengaluru_cbd-hospital",
+    "area": "Bengaluru CBD",
+    "area_id": "bengaluru_cbd",
+    "language": "en",
+    "transcript": "near Hospital Complex hospital",
+    "landmark_name": "Hospital Complex",
+    "category": "hospital",
+    "true_location": {
+      "lat": 12.9383909,
+      "lng": 77.5902673
+    },
+    "osm_ref": {
+      "type": "W",
+      "id": 40631657,
+      "url": "https://www.openstreetmap.org/way/40631657"
+    },
+    "snapshot": "02-bengaluru_cbd-hospital.json"
+  },
+  {
+    "id": "03-bengaluru_cbd-pharmacy",
+    "area": "Bengaluru CBD",
+    "area_id": "bengaluru_cbd",
+    "language": "mr",
+    "transcript": "Apollo Pharmacy pharmacy च्या जवळ",
+    "landmark_name": "Apollo Pharmacy",
+    "category": "pharmacy",
+    "true_location": {
+      "lat": 12.9867071,
+      "lng": 77.5796028
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 5229482743,
+      "url": "https://www.openstreetmap.org/node/5229482743"
+    },
+    "snapshot": "03-bengaluru_cbd-pharmacy.json"
+  },
+  {
+    "id": "04-bengaluru_cbd-school",
+    "area": "Bengaluru CBD",
+    "area_id": "bengaluru_cbd",
+    "language": "ta",
+    "transcript": "Rashtriya Military School school அருகில்",
+    "landmark_name": "Rashtriya Military School",
+    "category": "school",
+    "true_location": {
+      "lat": 12.9621569,
+      "lng": 77.60941
+    },
+    "osm_ref": {
+      "type": "W",
+      "id": 796458046,
+      "url": "https://www.openstreetmap.org/way/796458046"
+    },
+    "snapshot": "04-bengaluru_cbd-school.json"
+  },
+  {
+    "id": "05-bengaluru_cbd-fuel_station",
+    "area": "Bengaluru CBD",
+    "area_id": "bengaluru_cbd",
+    "language": "hi",
+    "transcript": "HP Petrol Pump petrol pump ke paas",
+    "landmark_name": "HP Petrol Pump",
+    "category": "fuel_station",
+    "true_location": {
+      "lat": 12.9965,
+      "lng": 77.6117966
+    },
+    "osm_ref": {
+      "type": "W",
+      "id": 1278163550,
+      "url": "https://www.openstreetmap.org/way/1278163550"
+    },
+    "snapshot": "05-bengaluru_cbd-fuel_station.json"
+  },
+  {
+    "id": "06-bengaluru_cbd-restaurant",
+    "area": "Bengaluru CBD",
+    "area_id": "bengaluru_cbd",
+    "language": "en",
+    "transcript": "near Shezan Restaurant restaurant",
+    "landmark_name": "Shezan Restaurant",
+    "category": "restaurant",
+    "true_location": {
+      "lat": 12.9871688,
+      "lng": 77.5946714
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 661983050,
+      "url": "https://www.openstreetmap.org/node/661983050"
+    },
+    "snapshot": "06-bengaluru_cbd-restaurant.json"
+  },
+  {
+    "id": "07-bengaluru_cbd-bus_stop",
+    "area": "Bengaluru CBD",
+    "area_id": "bengaluru_cbd",
+    "language": "mr",
+    "transcript": "SRS Bus Station bus station च्या जवळ",
+    "landmark_name": "SRS Bus Station",
+    "category": "bus_stop",
+    "true_location": {
+      "lat": 12.9803795,
+      "lng": 77.5760204
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 1809771508,
+      "url": "https://www.openstreetmap.org/node/1809771508"
+    },
+    "snapshot": "07-bengaluru_cbd-bus_stop.json"
+  },
+  {
+    "id": "08-delhi_central-bank",
+    "area": "Delhi central",
+    "area_id": "delhi_central",
+    "language": "ta",
+    "transcript": "Bank of Maharashtra bank அருகில்",
+    "landmark_name": "Bank of Maharashtra",
+    "category": "bank",
+    "true_location": {
+      "lat": 28.6345008,
+      "lng": 77.219561
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 6495330865,
+      "url": "https://www.openstreetmap.org/node/6495330865"
+    },
+    "snapshot": "08-delhi_central-bank.json"
+  },
+  {
+    "id": "09-delhi_central-hospital",
+    "area": "Delhi central",
+    "area_id": "delhi_central",
+    "language": "hi",
+    "transcript": "Sir Ganga Ram Hospital hospital ke paas",
+    "landmark_name": "Sir Ganga Ram Hospital",
+    "category": "hospital",
+    "true_location": {
+      "lat": 28.6385276,
+      "lng": 77.189693
+    },
+    "osm_ref": {
+      "type": "W",
+      "id": 158038115,
+      "url": "https://www.openstreetmap.org/way/158038115"
+    },
+    "snapshot": "09-delhi_central-hospital.json"
+  },
+  {
+    "id": "10-delhi_central-pharmacy",
+    "area": "Delhi central",
+    "area_id": "delhi_central",
+    "language": "en",
+    "transcript": "near Apollo Pharmacy pharmacy",
+    "landmark_name": "Apollo Pharmacy",
+    "category": "pharmacy",
+    "true_location": {
+      "lat": 28.6337258,
+      "lng": 77.2085135
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 12052474063,
+      "url": "https://www.openstreetmap.org/node/12052474063"
+    },
+    "snapshot": "10-delhi_central-pharmacy.json"
+  },
+  {
+    "id": "11-delhi_central-school",
+    "area": "Delhi central",
+    "area_id": "delhi_central",
+    "language": "mr",
+    "transcript": "School of planning and architecure school च्या जवळ",
+    "landmark_name": "School of planning and architecure",
+    "category": "school",
+    "true_location": {
+      "lat": 28.6327563,
+      "lng": 77.2459736
+    },
+    "osm_ref": {
+      "type": "W",
+      "id": 447185310,
+      "url": "https://www.openstreetmap.org/way/447185310"
+    },
+    "snapshot": "11-delhi_central-school.json"
+  },
+  {
+    "id": "12-delhi_central-fuel_station",
+    "area": "Delhi central",
+    "area_id": "delhi_central",
+    "language": "ta",
+    "transcript": "HP Petrol Pump petrol pump அருகில்",
+    "landmark_name": "HP Petrol Pump",
+    "category": "fuel_station",
+    "true_location": {
+      "lat": 28.6062331,
+      "lng": 77.2405636
+    },
+    "osm_ref": {
+      "type": "W",
+      "id": 1263586059,
+      "url": "https://www.openstreetmap.org/way/1263586059"
+    },
+    "snapshot": "12-delhi_central-fuel_station.json"
+  },
+  {
+    "id": "13-delhi_central-restaurant",
+    "area": "Delhi central",
+    "area_id": "delhi_central",
+    "language": "hi",
+    "transcript": "National Restaurant restaurant ke paas",
+    "landmark_name": "National Restaurant",
+    "category": "restaurant",
+    "true_location": {
+      "lat": 28.6345219,
+      "lng": 77.2225088
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 7110019814,
+      "url": "https://www.openstreetmap.org/node/7110019814"
+    },
+    "snapshot": "13-delhi_central-restaurant.json"
+  },
+  {
+    "id": "14-delhi_central-bus_stop",
+    "area": "Delhi central",
+    "area_id": "delhi_central",
+    "language": "en",
+    "transcript": "near DTC Kashmere Gate Bus Station bus station",
+    "landmark_name": "DTC Kashmere Gate Bus Station",
+    "category": "bus_stop",
+    "true_location": {
+      "lat": 28.6667077,
+      "lng": 77.2281527
+    },
+    "osm_ref": {
+      "type": "W",
+      "id": 464312288,
+      "url": "https://www.openstreetmap.org/way/464312288"
+    },
+    "snapshot": "14-delhi_central-bus_stop.json"
+  },
+  {
+    "id": "15-pune_central-bank",
+    "area": "Pune central",
+    "area_id": "pune_central",
+    "language": "mr",
+    "transcript": "Bank of Maharashtra ATM bank च्या जवळ",
+    "landmark_name": "Bank of Maharashtra ATM",
+    "category": "bank",
+    "true_location": {
+      "lat": 18.517154,
+      "lng": 73.8430256
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 11771854003,
+      "url": "https://www.openstreetmap.org/node/11771854003"
+    },
+    "snapshot": "15-pune_central-bank.json"
+  },
+  {
+    "id": "16-pune_central-hospital",
+    "area": "Pune central",
+    "area_id": "pune_central",
+    "language": "ta",
+    "transcript": "Sassoon Hospital hospital அருகில்",
+    "landmark_name": "Sassoon Hospital",
+    "category": "hospital",
+    "true_location": {
+      "lat": 18.5251434,
+      "lng": 73.8695664
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 772571829,
+      "url": "https://www.openstreetmap.org/node/772571829"
+    },
+    "snapshot": "16-pune_central-hospital.json"
+  },
+  {
+    "id": "17-pune_central-pharmacy",
+    "area": "Pune central",
+    "area_id": "pune_central",
+    "language": "hi",
+    "transcript": "Apollo Pharmacy pharmacy ke paas",
+    "landmark_name": "Apollo Pharmacy",
+    "category": "pharmacy",
+    "true_location": {
+      "lat": 18.517157,
+      "lng": 73.8339486
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 1534401106,
+      "url": "https://www.openstreetmap.org/node/1534401106"
+    },
+    "snapshot": "17-pune_central-pharmacy.json"
+  },
+  {
+    "id": "18-pune_central-school",
+    "area": "Pune central",
+    "area_id": "pune_central",
+    "language": "en",
+    "transcript": "near school of culture and language school",
+    "landmark_name": "school of culture and language",
+    "category": "school",
+    "true_location": {
+      "lat": 18.5146756,
+      "lng": 73.834548
+    },
+    "osm_ref": {
+      "type": "N",
+      "id": 10724970333,
+      "url": "https://www.openstreetmap.org/node/10724970333"
+    },
+    "snapshot": "18-pune_central-school.json"
+  },
+  {
+    "id": "19-pune_central-fuel_station",
+    "area": "Pune central",
+    "area_id": "pune_central",
+    "language": "mr",
+    "transcript": "Kulkarni Petrol Pump petrol pump च्या जवळ",
+    "landmark_name": "Kulkarni Petrol Pump",
+    "category": "fuel_station",
+    "true_location": {
+      "lat": 18.51312,
+      "lng": 73.8447598
+    },
+    "osm_ref": {
+      "type": "W",
+      "id": 218059567,
+      "url": "https://www.openstreetmap.org/way/218059567"
+    },
+    "snapshot": "19-pune_central-fuel_station.json"
+  },
+  {
+    "id": "20-pune_central-restaurant",
+    "area": "Pune central",
+    "area_id": "pune_central",
+    "language": "ta",
+    "transcript": "New Day Cafe and Restaurant restaurant அருகில்",
+    "landmark_name": "New Day Cafe and Restaurant",
+    "category": "restaurant",
+    "true_location": {
+      "lat": 18.5086177,
+      "lng": 73.8745311
+    },
+    "osm_ref": {
+      "type": "W",
+      "id": 1234887900,
+      "url": "https://www.openstreetmap.org/way/1234887900"
+    },
+    "snapshot": "20-pune_central-restaurant.json"
+  }
+]

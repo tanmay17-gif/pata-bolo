@@ -1,0 +1,191 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:24Z",
+  "query": {
+    "q": "hospital",
+    "lat": 12.9768,
+    "lon": 77.5901,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 40631657,
+        "osm_key": "amenity",
+        "osm_value": "hospital",
+        "type": "house",
+        "name": "Hospital Complex",
+        "street": "8th Main Road",
+        "district": "BHEL Ward",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560069",
+        "countrycode": "IN",
+        "extent": [
+          77.5871527,
+          12.9411746,
+          77.592661,
+          12.935562
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5902673,
+          12.9383909
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 150350476,
+        "osm_key": "amenity",
+        "osm_value": "hospital",
+        "type": "house",
+        "name": "Victoria Hospital",
+        "street": "BGS Flyover",
+        "district": "IPD Salappa Ward",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560018",
+        "countrycode": "IN",
+        "extent": [
+          77.5734212,
+          12.9638365,
+          77.5739684,
+          12.9631549
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5737113,
+          12.9635035
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 148065730,
+        "osm_key": "amenity",
+        "osm_value": "hospital",
+        "type": "house",
+        "name": "Hosmat Hospital",
+        "street": "Magrath Road",
+        "locality": "Corporation Quarters",
+        "district": "Ashokanagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560025",
+        "countrycode": "IN",
+        "extent": [
+          77.6129024,
+          12.9694195,
+          77.6137432,
+          12.9687863
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6133095,
+          12.9691122
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "R",
+        "osm_id": 2025895,
+        "osm_key": "amenity",
+        "osm_value": "hospital",
+        "type": "house",
+        "name": "Minto Eye Hospital",
+        "street": "Aluri Venkata Rao Road",
+        "district": "K.R Market",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560002",
+        "countrycode": "IN",
+        "extent": [
+          77.5719575,
+          12.9613965,
+          77.5726205,
+          12.9607496
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5724979,
+          12.961067
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "way",
+      "id": 40631657,
+      "tags": {
+        "name": "Hospital Complex",
+        "amenity": "hospital"
+      },
+      "center": {
+        "lat": 12.9383909,
+        "lon": 77.5902673
+      }
+    },
+    {
+      "type": "way",
+      "id": 150350476,
+      "tags": {
+        "name": "Victoria Hospital",
+        "amenity": "hospital"
+      },
+      "center": {
+        "lat": 12.9635035,
+        "lon": 77.5737113
+      }
+    },
+    {
+      "type": "way",
+      "id": 148065730,
+      "tags": {
+        "name": "Hosmat Hospital",
+        "amenity": "hospital"
+      },
+      "center": {
+        "lat": 12.9691122,
+        "lon": 77.6133095
+      }
+    },
+    {
+      "type": "relation",
+      "id": 2025895,
+      "tags": {
+        "name": "Minto Eye Hospital",
+        "amenity": "hospital"
+      },
+      "center": {
+        "lat": 12.961067,
+        "lon": 77.5724979
+      }
+    }
+  ]
+}

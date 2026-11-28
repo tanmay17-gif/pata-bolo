@@ -1,0 +1,59 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:29Z",
+  "query": {
+    "q": "petrol pump",
+    "lat": 12.9768,
+    "lon": 77.5901,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 1278163550,
+        "osm_key": "amenity",
+        "osm_value": "fuel",
+        "type": "house",
+        "name": "HP Petrol Pump",
+        "street": "Coles Road",
+        "locality": "Sindhi Colony",
+        "district": "Pulakeshi Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560005",
+        "countrycode": "IN",
+        "extent": [
+          77.611655,
+          12.9966233,
+          77.6119385,
+          12.9963773
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6117966,
+          12.9965
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "way",
+      "id": 1278163550,
+      "tags": {
+        "name": "HP Petrol Pump",
+        "amenity": "fuel"
+      },
+      "center": {
+        "lat": 12.9965,
+        "lon": 77.6117966
+      }
+    }
+  ]
+}

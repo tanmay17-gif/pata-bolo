@@ -1,0 +1,139 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:45Z",
+  "query": {
+    "q": "hospital",
+    "lat": 18.5204,
+    "lon": 73.8567,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 772571829,
+        "osm_key": "amenity",
+        "osm_value": "hospital",
+        "type": "house",
+        "name": "Sassoon Hospital",
+        "street": "Babasaheb Ambedkar Marg",
+        "district": "Somwar Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8695664,
+          18.5251434
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 331500153,
+        "osm_key": "amenity",
+        "osm_value": "hospital",
+        "type": "house",
+        "name": "Jehangir Hospital",
+        "street": "Bund Garden Road",
+        "locality": "Bund Garden T.P.S",
+        "district": "Somwar Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN",
+        "extent": [
+          73.8757981,
+          18.53111,
+          73.8775163,
+          18.5296523
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8766505,
+          18.5303436
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 282054948,
+        "osm_key": "amenity",
+        "osm_value": "hospital",
+        "type": "house",
+        "name": "Deccan Hardikar Hospital",
+        "street": "Ganeshkhind Road",
+        "district": "Shivajinagar",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411005",
+        "countrycode": "IN",
+        "extent": [
+          73.8474079,
+          18.5304603,
+          73.8476741,
+          18.5299851
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.847541,
+          18.5302461
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 772571829,
+      "tags": {
+        "name": "Sassoon Hospital",
+        "amenity": "hospital"
+      },
+      "lat": 18.5251434,
+      "lon": 73.8695664
+    },
+    {
+      "type": "way",
+      "id": 331500153,
+      "tags": {
+        "name": "Jehangir Hospital",
+        "amenity": "hospital"
+      },
+      "center": {
+        "lat": 18.5303436,
+        "lon": 73.8766505
+      }
+    },
+    {
+      "type": "way",
+      "id": 282054948,
+      "tags": {
+        "name": "Deccan Hardikar Hospital",
+        "amenity": "hospital"
+      },
+      "center": {
+        "lat": 18.5302461,
+        "lon": 73.847541
+      }
+    }
+  ]
+}

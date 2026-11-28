@@ -96,7 +96,7 @@ None required. Copy `.env.example` to `.env` only if you want optional enhanceme
 | `GEMINI_API_KEY` | Optional LLM re-parsing (falls back to rules on any error) |
 | `OPENROUTER_API_KEY` | Alternative LLM provider |
 | `NOMINATIM_EMAIL` | Contact email in Nominatim User-Agent |
-| `DEMO_FIXTURE=1` | Force offline Mumbai fixture |
+| `DEMO_FIXTURE=1` | Force offline demo fixture |
 | `STT_PROVIDER=browser` | Disable server STT |
 | `TTS_PROVIDER=browser` | Disable server TTS |
 | `PRELOAD_MODELS=0` | Lite image (no baked models) |
@@ -169,6 +169,18 @@ Frontend:
 ```bash
 cd frontend && npm install && npx vitest run && npm run build
 ```
+
+### Location resolver evaluation
+
+Refresh the live OSM-backed cases and run the evaluation:
+
+```bash
+.venv/bin/python scripts/eval_resolver.py --refresh-live --json
+```
+
+The refresh stores raw Photon responses under the git-ignored `.cache/resolver_eval/` directory and writes deterministic copies to `backend/tests/fixtures/resolver_eval/`. Running `python scripts/eval_resolver.py` replays those checked-in copies offline. The current set has 20 named POIs: 7 around Bengaluru CBD, 7 around central Delhi, and 6 around central Pune, with five phrases in each supported language. Each POI coordinate is used as a simulated true point, and GPS fixes are offset by 0, 50, 150, and 400 m in four cardinal directions.
+
+**Measured 28 Nov 2026:** 80/80 pins were within 30 m of their reference POI (100%); median error 7.3 m, p95 21.3 m, maximum 21.4 m, and 0 ambiguous samples. These are deterministic synthetic GPS-offset results against live OSM POI records, not field accuracy or a measure of speech-recognition quality. The replay is part of `backend/tests/test_resolver_eval.py`.
 
 ---
 

@@ -1,0 +1,59 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:37Z",
+  "query": {
+    "q": "school",
+    "lat": 28.6328,
+    "lon": 77.2197,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 447185310,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "housenumber": "4 b block",
+        "name": "School of planning and architecure",
+        "street": "Mahatma Gandhi Marg",
+        "district": "Central",
+        "city": "New Delhi",
+        "county": "South East Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110002",
+        "countrycode": "IN",
+        "extent": [
+          77.2454262,
+          28.632983,
+          77.2465349,
+          28.6322388
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2459736,
+          28.6327563
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "way",
+      "id": 447185310,
+      "tags": {
+        "name": "School of planning and architecure",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 28.6327563,
+        "lon": 77.2459736
+      }
+    }
+  ]
+}

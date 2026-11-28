@@ -1,0 +1,385 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:31Z",
+  "query": {
+    "q": "restaurant",
+    "lat": 12.9768,
+    "lon": 77.5901,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 661983050,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "housenumber": "17 1",
+        "name": "Shezan Restaurant",
+        "street": "Cunningham Road",
+        "locality": "Kaverappa Layout",
+        "district": "Vasanth Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560052",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5946714,
+          12.9871688
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11476370293,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "New Mohan Restaurant & Bar",
+        "street": "Rajaram Mohan Roy Road",
+        "locality": "Sampangirama Nagar",
+        "district": "Sampangirama Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560027",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5953613,
+          12.9657039
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 680020369,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Balaji Restaurant",
+        "street": "Gubbi Thotadappa Road",
+        "district": "Cottonpete",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560023",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5704213,
+          12.9772479
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11684647132,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Party Hall Restaurant",
+        "street": "Railway Platform Road",
+        "district": "Dattatreya Ward",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560021",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5719554,
+          12.9903609
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 8188058188,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "The Orchard Vegetarian Indian Restaurant",
+        "street": "D B Street",
+        "locality": "Lower Palace Orchard",
+        "district": "Rajamahal",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560003",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.581093,
+          13.004777
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 12648710693,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Pulimunchi Restaurant",
+        "street": "16th Cross Road",
+        "locality": "Upper Palace Orchard",
+        "district": "Sadashiva Nagara",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560080",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5806713,
+          13.0056661
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11302937519,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "housenumber": "2",
+        "name": "Empark Restaurant",
+        "street": "Arekempenahally",
+        "locality": "Someshwaranagar",
+        "district": "Kanakanapalya",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560027",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5952641,
+          12.9455956
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 4444989839,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "1947 Restaurant",
+        "street": "15th Cross Road",
+        "locality": "Malleswaram",
+        "district": "Malleshwaram",
+        "city": "Malleshwaram,Bangalore",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560003",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5690976,
+          13.0056571
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11102274266,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Kim Lee Restaurant",
+        "street": "Vatal Nagaraj Road",
+        "locality": "Rajajinagar 3rd Block",
+        "district": "Rajajinagara",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560010",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5536101,
+          12.9847002
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 4445197030,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "housenumber": "26",
+        "name": "Nisarga Garden Restaurant",
+        "street": "DVG Road, Basavanagudi",
+        "locality": "NR Colony",
+        "district": "N.R Colony",
+        "city": "Bangalore",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560004",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5707551,
+          12.9418834
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 661983050,
+      "tags": {
+        "name": "Shezan Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 12.9871688,
+      "lon": 77.5946714
+    },
+    {
+      "type": "node",
+      "id": 11476370293,
+      "tags": {
+        "name": "New Mohan Restaurant & Bar",
+        "amenity": "restaurant"
+      },
+      "lat": 12.9657039,
+      "lon": 77.5953613
+    },
+    {
+      "type": "node",
+      "id": 680020369,
+      "tags": {
+        "name": "Balaji Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 12.9772479,
+      "lon": 77.5704213
+    },
+    {
+      "type": "node",
+      "id": 11684647132,
+      "tags": {
+        "name": "Party Hall Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 12.9903609,
+      "lon": 77.5719554
+    },
+    {
+      "type": "node",
+      "id": 8188058188,
+      "tags": {
+        "name": "The Orchard Vegetarian Indian Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 13.004777,
+      "lon": 77.581093
+    },
+    {
+      "type": "node",
+      "id": 12648710693,
+      "tags": {
+        "name": "Pulimunchi Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 13.0056661,
+      "lon": 77.5806713
+    },
+    {
+      "type": "node",
+      "id": 11302937519,
+      "tags": {
+        "name": "Empark Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 12.9455956,
+      "lon": 77.5952641
+    },
+    {
+      "type": "node",
+      "id": 4444989839,
+      "tags": {
+        "name": "1947 Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 13.0056571,
+      "lon": 77.5690976
+    },
+    {
+      "type": "node",
+      "id": 11102274266,
+      "tags": {
+        "name": "Kim Lee Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 12.9847002,
+      "lon": 77.5536101
+    },
+    {
+      "type": "node",
+      "id": 4445197030,
+      "tags": {
+        "name": "Nisarga Garden Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 12.9418834,
+      "lon": 77.5707551
+    }
+  ]
+}

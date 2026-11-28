@@ -1,0 +1,272 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:48Z",
+  "query": {
+    "q": "school",
+    "lat": 18.5204,
+    "lon": 73.8567,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 10724970333,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "school of culture and language",
+        "street": "Lane 11",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.834548,
+          18.5146756
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 180530085,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "Moula Mohammed Ali Johar Urdu School",
+        "street": "Raviwar Peth, Pune",
+        "district": "Ganesh Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411002",
+        "countrycode": "IN",
+        "extent": [
+          73.8611645,
+          18.5150573,
+          73.8616194,
+          18.5146793
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8613805,
+          18.514789
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 53370636,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "Saint Vincent's School",
+        "street": "Saint Vincent Street",
+        "district": "Ganesh Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN",
+        "extent": [
+          73.8730339,
+          18.5134966,
+          73.8758665,
+          18.5120561
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8744835,
+          18.5125347
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 229849148,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "Loyola High School",
+        "street": "Abhimanshree Roads 1 & 2",
+        "locality": "Abhimanshree Co Op Housing Society",
+        "district": "Model Colony",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN",
+        "extent": [
+          73.8182858,
+          18.5409864,
+          73.8221209,
+          18.5354115
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8198711,
+          18.5381155
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 280784413,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "Shri Shivaji Preparatory Military School",
+        "street": "Shivaji Road",
+        "district": "Shivajinagar",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN",
+        "extent": [
+          73.8518732,
+          18.527637,
+          73.8540436,
+          18.5259774
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8530792,
+          18.5268081
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 53455333,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "JN Petit Technical High School",
+        "street": "Mangaldas Road",
+        "locality": "Bund Garden T.P.S",
+        "district": "Ghorpuri",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN",
+        "extent": [
+          73.8829361,
+          18.5391426,
+          73.8853416,
+          18.5369087
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8841787,
+          18.5379564
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 10724970333,
+      "tags": {
+        "name": "school of culture and language",
+        "amenity": "school"
+      },
+      "lat": 18.5146756,
+      "lon": 73.834548
+    },
+    {
+      "type": "way",
+      "id": 180530085,
+      "tags": {
+        "name": "Moula Mohammed Ali Johar Urdu School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 18.514789,
+        "lon": 73.8613805
+      }
+    },
+    {
+      "type": "way",
+      "id": 53370636,
+      "tags": {
+        "name": "Saint Vincent's School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 18.5125347,
+        "lon": 73.8744835
+      }
+    },
+    {
+      "type": "way",
+      "id": 229849148,
+      "tags": {
+        "name": "Loyola High School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 18.5381155,
+        "lon": 73.8198711
+      }
+    },
+    {
+      "type": "way",
+      "id": 280784413,
+      "tags": {
+        "name": "Shri Shivaji Preparatory Military School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 18.5268081,
+        "lon": 73.8530792
+      }
+    },
+    {
+      "type": "way",
+      "id": 53455333,
+      "tags": {
+        "name": "JN Petit Technical High School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 18.5379564,
+        "lon": 73.8841787
+      }
+    }
+  ]
+}

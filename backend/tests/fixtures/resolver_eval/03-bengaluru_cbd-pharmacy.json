@@ -1,0 +1,51 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:26Z",
+  "query": {
+    "q": "pharmacy",
+    "lat": 12.9768,
+    "lon": 77.5901,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 5229482743,
+        "osm_key": "amenity",
+        "osm_value": "pharmacy",
+        "type": "house",
+        "name": "Apollo Pharmacy",
+        "street": "Hare Krishna Road",
+        "locality": "Kumara Park East",
+        "district": "Sampangirama Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5796028,
+          12.9867071
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 5229482743,
+      "tags": {
+        "name": "Apollo Pharmacy",
+        "amenity": "pharmacy"
+      },
+      "lat": 12.9867071,
+      "lon": 77.5796028
+    }
+  ]
+}

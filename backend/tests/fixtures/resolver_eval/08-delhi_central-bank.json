@@ -1,0 +1,414 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:33Z",
+  "query": {
+    "q": "bank",
+    "lat": 28.6328,
+    "lon": 77.2197,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 6495330865,
+        "osm_key": "amenity",
+        "osm_value": "atm",
+        "type": "house",
+        "name": "Bank of Maharashtra",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.219561,
+          28.6345008
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 6495330848,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Maharashtra",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2195629,
+          28.6345172
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 5810592534,
+        "osm_key": "amenity",
+        "osm_value": "atm",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Middle Circle",
+        "locality": "Kashmiri Market",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2182946,
+          28.6344134
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 5368463121,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Sansad Marg",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2174179,
+          28.6289357
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 13358572987,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "housenumber": "3",
+        "name": "Bank of Baroda",
+        "street": "Middle Circle",
+        "locality": "Kashmiri Market",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2182706,
+          28.6344003
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 7043007385,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Middle Circle",
+        "locality": "Kashmiri Market",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2186893,
+          28.6348608
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11637338912,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "housenumber": "2",
+        "name": "Bank of India",
+        "street": "Middle Circle",
+        "locality": "Kashmiri Market",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2189047,
+          28.6349355
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 10230373027,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Mandir Marg",
+        "district": "DIZ Area",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110060",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.1980381,
+          28.6313034
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 13670646021,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Bahadur Shah Zafar Marg",
+        "district": "Central",
+        "county": "South East Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110002",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2417863,
+          28.6268436
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 3245909911,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Chandni Chowk",
+        "locality": "Dharampura",
+        "district": "Old Delhi",
+        "city": "Delhi",
+        "county": "Old Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110006",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2310003,
+          28.6563624
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 6741865619,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Tank Road",
+        "locality": "1",
+        "district": "Karol Bagh",
+        "county": "Central Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110060",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.1879785,
+          28.6473546
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 6495330865,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "atm"
+      },
+      "lat": 28.6345008,
+      "lon": 77.219561
+    },
+    {
+      "type": "node",
+      "id": 6495330848,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 28.6345172,
+      "lon": 77.2195629
+    },
+    {
+      "type": "node",
+      "id": 5810592534,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "atm"
+      },
+      "lat": 28.6344134,
+      "lon": 77.2182946
+    },
+    {
+      "type": "node",
+      "id": 5368463121,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 28.6289357,
+      "lon": 77.2174179
+    },
+    {
+      "type": "node",
+      "id": 13358572987,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 28.6344003,
+      "lon": 77.2182706
+    },
+    {
+      "type": "node",
+      "id": 7043007385,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 28.6348608,
+      "lon": 77.2186893
+    },
+    {
+      "type": "node",
+      "id": 11637338912,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 28.6349355,
+      "lon": 77.2189047
+    },
+    {
+      "type": "node",
+      "id": 10230373027,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 28.6313034,
+      "lon": 77.1980381
+    },
+    {
+      "type": "node",
+      "id": 13670646021,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 28.6268436,
+      "lon": 77.2417863
+    },
+    {
+      "type": "node",
+      "id": 3245909911,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 28.6563624,
+      "lon": 77.2310003
+    },
+    {
+      "type": "node",
+      "id": 6741865619,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 28.6473546,
+      "lon": 77.1879785
+    }
+  ]
+}

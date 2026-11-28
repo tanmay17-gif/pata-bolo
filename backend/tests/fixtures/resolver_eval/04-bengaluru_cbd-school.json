@@ -1,0 +1,329 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:27Z",
+  "query": {
+    "q": "school",
+    "lat": 12.9768,
+    "lon": 77.5901,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 796458046,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "Rashtriya Military School",
+        "street": "Hosur Road",
+        "district": "Vinayakanagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560025",
+        "countrycode": "IN",
+        "extent": [
+          77.6067491,
+          12.9649758,
+          77.612413,
+          12.9602097
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.60941,
+          12.9621569
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 38773287,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "St. Joseph's Indian High School",
+        "street": "3rd Cross Road",
+        "locality": "D'Souza Layout",
+        "district": "Ashokanagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560001",
+        "countrycode": "IN",
+        "extent": [
+          77.5942778,
+          12.9717834,
+          77.595981,
+          12.9685229
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.595084,
+          12.9703357
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 38773283,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "Bishop Cotton Boys School",
+        "street": "Residency Road",
+        "locality": "D'Souza Layout",
+        "district": "Ashokanagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560025",
+        "countrycode": "IN",
+        "extent": [
+          77.5981902,
+          12.9700841,
+          77.6002821,
+          12.9667553
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5991901,
+          12.9684294
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 133486238,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "St. Germain's High School",
+        "street": "Saunders Road",
+        "locality": "Cleveland Town",
+        "district": "Pulakeshi Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560005",
+        "countrycode": "IN",
+        "extent": [
+          77.6097851,
+          12.9941261,
+          77.6113097,
+          12.9922692
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6104921,
+          12.9931748
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 141500473,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "housenumber": "27",
+        "name": "St. Joseph's Boys High School",
+        "street": "Museum Road",
+        "locality": "Shanthala Nagar",
+        "district": "Ashokanagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560025",
+        "countrycode": "IN",
+        "extent": [
+          77.6029083,
+          12.9727767,
+          77.6043654,
+          12.9706569
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6035354,
+          12.9717322
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 172952766,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "Clarence High School",
+        "street": "Pottery Road",
+        "locality": "Sagayapura",
+        "district": "Sagayapuram",
+        "city": "Bangalore",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560005",
+        "countrycode": "IN",
+        "extent": [
+          77.615096,
+          13.0033497,
+          77.6165067,
+          13.0024324
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6157507,
+          13.0027542
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 138223945,
+        "osm_key": "amenity",
+        "osm_value": "school",
+        "type": "house",
+        "name": "Baldwin Boys High School",
+        "street": "Curley Street",
+        "locality": "Arab Lines",
+        "district": "Ashokanagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560025",
+        "countrycode": "IN",
+        "extent": [
+          77.6054423,
+          12.9636566,
+          77.6066704,
+          12.9613733
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6061827,
+          12.9623723
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "way",
+      "id": 796458046,
+      "tags": {
+        "name": "Rashtriya Military School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 12.9621569,
+        "lon": 77.60941
+      }
+    },
+    {
+      "type": "way",
+      "id": 38773287,
+      "tags": {
+        "name": "St. Joseph's Indian High School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 12.9703357,
+        "lon": 77.595084
+      }
+    },
+    {
+      "type": "way",
+      "id": 38773283,
+      "tags": {
+        "name": "Bishop Cotton Boys School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 12.9684294,
+        "lon": 77.5991901
+      }
+    },
+    {
+      "type": "way",
+      "id": 133486238,
+      "tags": {
+        "name": "St. Germain's High School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 12.9931748,
+        "lon": 77.6104921
+      }
+    },
+    {
+      "type": "way",
+      "id": 141500473,
+      "tags": {
+        "name": "St. Joseph's Boys High School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 12.9717322,
+        "lon": 77.6035354
+      }
+    },
+    {
+      "type": "way",
+      "id": 172952766,
+      "tags": {
+        "name": "Clarence High School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 13.0027542,
+        "lon": 77.6157507
+      }
+    },
+    {
+      "type": "way",
+      "id": 138223945,
+      "tags": {
+        "name": "Baldwin Boys High School",
+        "amenity": "school"
+      },
+      "center": {
+        "lat": 12.9623723,
+        "lon": 77.6061827
+      }
+    }
+  ]
+}

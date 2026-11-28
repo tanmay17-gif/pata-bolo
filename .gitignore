@@ -26,6 +26,7 @@ venv/
 data/models/
 data/tts_cache/
 data/backups/
+.cache/resolver_eval/
 docs/model-hashes.txt
 
 # Secrets

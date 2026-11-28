@@ -114,17 +114,10 @@ def _strip_word(text: str, word: str) -> str:
     return re.sub(pattern, " ", text, flags=re.IGNORECASE | re.UNICODE)
 
 
-def _name_query_without_categories(text: str) -> str:
-    """Remove generic OSM category words while preserving a spoken proper name."""
-    keywords = sorted(
-        {
-            str(keyword)
-            for config in CATEGORY_LEXICON.values()
-            for keyword in config.get("keywords", [])
-        },
-        key=len,
-        reverse=True,
-    )
+def _name_query_without_categories(text: str, category: Optional[str]) -> str:
+    """Remove the inferred category while retaining other name-detail words."""
+    config = CATEGORY_LEXICON.get(category or "", {})
+    keywords = sorted(config.get("keywords", []), key=len, reverse=True)
     cleaned = text
     for keyword in keywords:
         cleaned = _strip_word(cleaned, keyword)
@@ -300,7 +293,7 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
                 text=cleaned,
                 relation=relation,
                 category=category,
-                name_query=_name_query_without_categories(cleaned) or None,
+                name_query=_name_query_without_categories(cleaned, category) or None,
                 hints=hints,
                 extras=extras,
             )
@@ -329,7 +322,7 @@ def parse_transcript(transcript: str, lang: str = "hi") -> List[dict]:
                 text=seg_clean,
                 relation="near",
                 category=category,
-                name_query=_name_query_without_categories(seg_clean) or None,
+                name_query=_name_query_without_categories(seg_clean, category) or None,
                 hints=hints,
                 extras=extras,
             ).model_dump())

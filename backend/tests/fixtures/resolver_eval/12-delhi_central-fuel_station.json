@@ -1,0 +1,58 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:40Z",
+  "query": {
+    "q": "petrol pump",
+    "lat": 28.6328,
+    "lon": 77.2197,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 1263586059,
+        "osm_key": "amenity",
+        "osm_value": "fuel",
+        "type": "house",
+        "name": "HP Petrol Pump",
+        "street": "Subramaniyam Bharti Marg",
+        "locality": "Cornwallis Colony",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110503",
+        "countrycode": "IN",
+        "extent": [
+          77.2403733,
+          28.6064088,
+          77.2407539,
+          28.6060572
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2405636,
+          28.6062331
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "way",
+      "id": 1263586059,
+      "tags": {
+        "name": "HP Petrol Pump",
+        "amenity": "fuel"
+      },
+      "center": {
+        "lat": 28.6062331,
+        "lon": 77.2405636
+      }
+    }
+  ]
+}

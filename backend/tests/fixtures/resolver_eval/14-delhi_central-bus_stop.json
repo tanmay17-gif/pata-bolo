@@ -1,0 +1,59 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:42Z",
+  "query": {
+    "q": "bus station",
+    "lat": 28.6328,
+    "lon": 77.2197,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 464312288,
+        "osm_key": "amenity",
+        "osm_value": "bus_station",
+        "type": "house",
+        "name": "DTC Kashmere Gate Bus Station",
+        "street": "Gokhale Road",
+        "locality": "Kashmere Gate",
+        "district": "City & Sadar",
+        "city": "Delhi",
+        "county": "Old Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110006",
+        "countrycode": "IN",
+        "extent": [
+          77.2275308,
+          28.6671625,
+          77.2289218,
+          28.666198
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2281527,
+          28.6667077
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "way",
+      "id": 464312288,
+      "tags": {
+        "name": "DTC Kashmere Gate Bus Station",
+        "amenity": "bus_station"
+      },
+      "center": {
+        "lat": 28.6667077,
+        "lon": 77.2281527
+      }
+    }
+  ]
+}

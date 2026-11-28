@@ -1,0 +1,790 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:23Z",
+  "query": {
+    "q": "bank",
+    "lat": 12.9768,
+    "lon": 77.5901,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 4308220071,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Kempegowda Road",
+        "locality": "Balepet",
+        "district": "Chickpete",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560009",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5792924,
+          12.9740685
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11214889028,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Race Course Road",
+        "locality": "Fair Field Layout",
+        "district": "Sampangirama Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5865757,
+          12.984269
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 456214157,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Kempe Gowda Road",
+        "locality": "Balepet",
+        "district": "Chickpete",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560009",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.578582,
+          12.9738444
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 12139261553,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Cunningham Road",
+        "locality": "Kaverappa Layout",
+        "district": "Vasanth Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560052",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5939035,
+          12.9881763
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 4294824407,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Infantry Road",
+        "locality": "Tasker Town",
+        "district": "Shivajinagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6017194,
+          12.9812314
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 7255929402,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Millers Road",
+        "locality": "Kaverappa Layout",
+        "district": "Vasanth Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560052",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5942361,
+          12.9915596
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1666861677,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Field Marshal Cariappa Cycle Path",
+        "locality": "D'Souza Layout",
+        "district": "Ashokanagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560025",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5993311,
+          12.9668886
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11102370575,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "housenumber": "1",
+        "name": "Bank of Maharashtra",
+        "street": "Brigade Road",
+        "locality": "Arab Lines",
+        "district": "Ashok Nagar",
+        "city": "Bangalore",
+        "county": "Bangalore North",
+        "state": "KA",
+        "country": "India",
+        "postcode": "560025",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6067815,
+          12.9710319
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 6681215531,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "Richmond Road",
+        "locality": "Arab Lines",
+        "district": "Ashokanagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560025",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6051702,
+          12.9661166
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 4843116021,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Kengal Hanumanthaiah Road",
+        "locality": "Akkithimmanahalli",
+        "district": "Shanthinagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560027",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.593057,
+          12.9578168
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 12102162092,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Mahatma Gandhi Road",
+        "locality": "Ashok Nagar",
+        "district": "Ashokanagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560025",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6098631,
+          12.9744516
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 8187962417,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "7th Cross Road",
+        "locality": "Malleswaram",
+        "district": "Malleshwaram",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560003",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5730292,
+          12.9984609
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 3342051067,
+        "osm_key": "amenity",
+        "osm_value": "atm",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Coles Road",
+        "locality": "Pottery Town",
+        "district": "S.K Garden",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560005",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6096526,
+          12.997797
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 3342219225,
+        "osm_key": "amenity",
+        "osm_value": "atm",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Robertson Road",
+        "locality": "Sindhi Colony",
+        "district": "Pulakeshi Nagar",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560005",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.611418,
+          12.999644
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 3342048294,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Coles Road",
+        "locality": "Pottery Town",
+        "district": "S.K Garden",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560005",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6095995,
+          12.9976504
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 3488721663,
+        "osm_key": "amenity",
+        "osm_value": "atm",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Mahatma Gandhi Road",
+        "locality": "Hanumanthappa Layout",
+        "district": "K Kamaraj Ward",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560042",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6191044,
+          12.9729571
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 8240810708,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Coles Road",
+        "locality": "Frazer Town",
+        "district": "Pulakeshi Nagar",
+        "city": "Bangalore",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560005",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6114532,
+          12.9966808
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 9759746800,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "4th Main Road",
+        "locality": "Upper Palace Orchard",
+        "district": "Sadashiva Nagara",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560080",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5817277,
+          13.0055404
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1791592717,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Maharashtra",
+        "street": "Uttaradi Mutt Road",
+        "locality": "Shankarapuram",
+        "district": "Sunkenahalli",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560004",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5716218,
+          12.9484672
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 5402224037,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of Baroda",
+        "street": "Hosur Road",
+        "district": "Kormangala West",
+        "county": "Bangalore South",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560095",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.6085642,
+          12.9417037
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 7255294907,
+        "osm_key": "amenity",
+        "osm_value": "bank",
+        "type": "house",
+        "name": "Bank of India",
+        "street": "12th Main Road",
+        "locality": "Ketamaranahalli",
+        "district": "Kethamaranahalli",
+        "city": "Bengaluru",
+        "county": "Bangalore North",
+        "state": "Karnataka",
+        "country": "India",
+        "postcode": "560010",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.5522368,
+          12.9987729
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 4308220071,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9740685,
+      "lon": 77.5792924
+    },
+    {
+      "type": "node",
+      "id": 11214889028,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.984269,
+      "lon": 77.5865757
+    },
+    {
+      "type": "node",
+      "id": 456214157,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 12.9738444,
+      "lon": 77.578582
+    },
+    {
+      "type": "node",
+      "id": 12139261553,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9881763,
+      "lon": 77.5939035
+    },
+    {
+      "type": "node",
+      "id": 4294824407,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9812314,
+      "lon": 77.6017194
+    },
+    {
+      "type": "node",
+      "id": 7255929402,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9915596,
+      "lon": 77.5942361
+    },
+    {
+      "type": "node",
+      "id": 1666861677,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9668886,
+      "lon": 77.5993311
+    },
+    {
+      "type": "node",
+      "id": 11102370575,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 12.9710319,
+      "lon": 77.6067815
+    },
+    {
+      "type": "node",
+      "id": 6681215531,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 12.9661166,
+      "lon": 77.6051702
+    },
+    {
+      "type": "node",
+      "id": 4843116021,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9578168,
+      "lon": 77.593057
+    },
+    {
+      "type": "node",
+      "id": 12102162092,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9744516,
+      "lon": 77.6098631
+    },
+    {
+      "type": "node",
+      "id": 8187962417,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9984609,
+      "lon": 77.5730292
+    },
+    {
+      "type": "node",
+      "id": 3342051067,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "atm"
+      },
+      "lat": 12.997797,
+      "lon": 77.6096526
+    },
+    {
+      "type": "node",
+      "id": 3342219225,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "atm"
+      },
+      "lat": 12.999644,
+      "lon": 77.611418
+    },
+    {
+      "type": "node",
+      "id": 3342048294,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9976504,
+      "lon": 77.6095995
+    },
+    {
+      "type": "node",
+      "id": 3488721663,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "atm"
+      },
+      "lat": 12.9729571,
+      "lon": 77.6191044
+    },
+    {
+      "type": "node",
+      "id": 8240810708,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9966808,
+      "lon": 77.6114532
+    },
+    {
+      "type": "node",
+      "id": 9759746800,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 13.0055404,
+      "lon": 77.5817277
+    },
+    {
+      "type": "node",
+      "id": 1791592717,
+      "tags": {
+        "name": "Bank of Maharashtra",
+        "amenity": "bank"
+      },
+      "lat": 12.9484672,
+      "lon": 77.5716218
+    },
+    {
+      "type": "node",
+      "id": 5402224037,
+      "tags": {
+        "name": "Bank of Baroda",
+        "amenity": "bank"
+      },
+      "lat": 12.9417037,
+      "lon": 77.6085642
+    },
+    {
+      "type": "node",
+      "id": 7255294907,
+      "tags": {
+        "name": "Bank of India",
+        "amenity": "bank"
+      },
+      "lat": 12.9987729,
+      "lon": 77.5522368
+    }
+  ]
+}

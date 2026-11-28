@@ -1,0 +1,395 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:52Z",
+  "query": {
+    "q": "restaurant",
+    "lat": 18.5204,
+    "lon": 73.8567,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 1234887900,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "New Day Cafe and Restaurant",
+        "street": "Mahatma Phule Path",
+        "district": "Ganesh Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411042",
+        "countrycode": "IN",
+        "extent": [
+          73.8744722,
+          18.5087036,
+          73.8745835,
+          18.5085331
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8745311,
+          18.5086177
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 671452972,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "housenumber": "2426",
+        "name": "Olympia Restaurant - Kathi Kebabs",
+        "street": "East Street",
+        "district": "Pune Cantonment",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8796502,
+          18.5140857
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 13955583133,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Sarangi family restaurant & bar",
+        "street": "East Street",
+        "district": "Pune Cantonment",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8798508,
+          18.5146672
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 9229694180,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Kwality Resto Bar & Restaurant",
+        "street": "Saraswat apartments, Erandwane, off, Karve Rd, near shardha centre, Pune, Maharashtra 411004",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8352105,
+          18.5087947
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 10709245125,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Laa Unico Restaurant",
+        "street": "Shankarrao Lahane Marg",
+        "district": "Swargate",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411037",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8591168,
+          18.4967019
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2537620599,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "housenumber": "15 a",
+        "name": "Kalinga Seafood Restaurant",
+        "street": "Kashibai Amrutrao Khilare Path",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8350616,
+          18.5080294
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2031346073,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Sicilia Italian Restaurant & Lounge",
+        "street": "Boat Club Road",
+        "locality": "Bund Garden T.P.S",
+        "district": "Somwar Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "MH",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.87508,
+          18.539333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11274118271,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Shangrila Restaurant",
+        "street": "A. B. Shaha Path",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8311295,
+          18.5098138
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2432216824,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "housenumber": "surver 17 2",
+        "name": "Four Seasons Restaurant & Bar",
+        "street": "G. A. Kulkarni Road",
+        "locality": "Kothrud",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411029",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8215607,
+          18.5036735
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 365057618,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Siddharth Restaurant",
+        "street": "Dr. Homi Bhabha Marg",
+        "locality": "Bhuvaneshwar Co Op Housing Society",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411027",
+        "countrycode": "IN",
+        "extent": [
+          73.8160174,
+          18.5402046,
+          73.8161268,
+          18.5401355
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8160721,
+          18.5401701
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "way",
+      "id": 1234887900,
+      "tags": {
+        "name": "New Day Cafe and Restaurant",
+        "amenity": "restaurant"
+      },
+      "center": {
+        "lat": 18.5086177,
+        "lon": 73.8745311
+      }
+    },
+    {
+      "type": "node",
+      "id": 671452972,
+      "tags": {
+        "name": "Olympia Restaurant - Kathi Kebabs",
+        "amenity": "restaurant"
+      },
+      "lat": 18.5140857,
+      "lon": 73.8796502
+    },
+    {
+      "type": "node",
+      "id": 13955583133,
+      "tags": {
+        "name": "Sarangi family restaurant & bar",
+        "amenity": "restaurant"
+      },
+      "lat": 18.5146672,
+      "lon": 73.8798508
+    },
+    {
+      "type": "node",
+      "id": 9229694180,
+      "tags": {
+        "name": "Kwality Resto Bar & Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 18.5087947,
+      "lon": 73.8352105
+    },
+    {
+      "type": "node",
+      "id": 10709245125,
+      "tags": {
+        "name": "Laa Unico Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 18.4967019,
+      "lon": 73.8591168
+    },
+    {
+      "type": "node",
+      "id": 2537620599,
+      "tags": {
+        "name": "Kalinga Seafood Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 18.5080294,
+      "lon": 73.8350616
+    },
+    {
+      "type": "node",
+      "id": 2031346073,
+      "tags": {
+        "name": "Sicilia Italian Restaurant & Lounge",
+        "amenity": "restaurant"
+      },
+      "lat": 18.539333,
+      "lon": 73.87508
+    },
+    {
+      "type": "node",
+      "id": 11274118271,
+      "tags": {
+        "name": "Shangrila Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 18.5098138,
+      "lon": 73.8311295
+    },
+    {
+      "type": "node",
+      "id": 2432216824,
+      "tags": {
+        "name": "Four Seasons Restaurant & Bar",
+        "amenity": "restaurant"
+      },
+      "lat": 18.5036735,
+      "lon": 73.8215607
+    },
+    {
+      "type": "way",
+      "id": 365057618,
+      "tags": {
+        "name": "Siddharth Restaurant",
+        "amenity": "restaurant"
+      },
+      "center": {
+        "lat": 18.5401701,
+        "lon": 73.8160721
+      }
+    }
+  ]
+}

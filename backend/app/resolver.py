@@ -97,7 +97,7 @@ def _category_name_stopwords() -> set[str]:
 _CATEGORY_NAME_STOPWORDS = _category_name_stopwords()
 
 
-def _normalise_name(name: str) -> str:
+def _prepare_name(name: str) -> str:
     """Normalize spelling, punctuation, and supported Indic scripts for matching."""
     name = unicodedata.normalize("NFKC", name).lower().strip()
     for low, high, scheme in _INDIC_SCHEMES:
@@ -108,7 +108,11 @@ def _normalise_name(name: str) -> str:
                 pass
             break
     name = _fold_name_spelling(name)
-    name = re.sub(r"[^\w]+", " ", name, flags=re.UNICODE)
+    return re.sub(r"[^\w]+", " ", name, flags=re.UNICODE).strip()
+
+
+def _normalise_name(name: str) -> str:
+    name = _prepare_name(name)
     return " ".join(word for word in name.split() if word not in _CATEGORY_NAME_STOPWORDS)
 
 
@@ -142,13 +146,29 @@ def _fuzzy_score(query: str, candidate_names: list[str]) -> float:
     q = _normalise_name(query)
     if not q:
         return 0.0
+    q_specific = _prepare_name(query)
     best = 0.0
     for name in candidate_names:
         n = _normalise_name(name)
+        if not n:
+            continue
         s1 = fuzz.token_set_ratio(q, n) / 100.0
         s2 = fuzz.WRatio(q, n) / 100.0
         s3 = fuzz.partial_ratio(q, n) / 100.0
-        best = max(best, 0.40 * s1 + 0.40 * s2 + 0.20 * s3)
+        normalized_score = 0.40 * s1 + 0.40 * s2 + 0.20 * s3
+
+        # Preserve category-like details in a spoken proper name as a light
+        # signal while keeping generic category words from dominating matching.
+        n_specific = _prepare_name(name)
+        raw1 = fuzz.token_set_ratio(q_specific, n_specific) / 100.0
+        raw2 = fuzz.WRatio(q_specific, n_specific) / 100.0
+        raw3 = fuzz.partial_ratio(q_specific, n_specific) / 100.0
+        raw_score = 0.40 * raw1 + 0.40 * raw2 + 0.20 * raw3
+        query_tokens = set(q_specific.split())
+        candidate_tokens = set(n_specific.split())
+        token_coverage = len(query_tokens & candidate_tokens) / len(query_tokens) if query_tokens else 0.0
+        specific_score = 0.50 * raw_score + 0.50 * token_coverage
+        best = max(best, 0.85 * normalized_score + 0.15 * specific_score)
     return best
 
 

@@ -1,0 +1,57 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:35Z",
+  "query": {
+    "q": "hospital",
+    "lat": 28.6328,
+    "lon": 77.2197,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 158038115,
+        "osm_key": "amenity",
+        "osm_value": "hospital",
+        "type": "house",
+        "name": "Sir Ganga Ram Hospital",
+        "street": "Sir Ganga Ram Hospital Marg",
+        "district": "Karol Bagh",
+        "county": "Central Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110060",
+        "countrycode": "IN",
+        "extent": [
+          77.1881265,
+          28.6399931,
+          77.1908916,
+          28.6372098
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.189693,
+          28.6385276
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "way",
+      "id": 158038115,
+      "tags": {
+        "name": "Sir Ganga Ram Hospital",
+        "amenity": "hospital"
+      },
+      "center": {
+        "lat": 28.6385276,
+        "lon": 77.189693
+      }
+    }
+  ]
+}

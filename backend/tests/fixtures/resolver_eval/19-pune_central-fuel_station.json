@@ -1,0 +1,264 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:50Z",
+  "query": {
+    "q": "petrol pump",
+    "lat": 18.5204,
+    "lon": 73.8567,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 218059567,
+        "osm_key": "amenity",
+        "osm_value": "fuel",
+        "type": "house",
+        "name": "Kulkarni Petrol Pump",
+        "street": "Laxmi Path",
+        "district": "Navi Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN",
+        "extent": [
+          73.844647,
+          18.5131582,
+          73.8448329,
+          18.5130236
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8447598,
+          18.51312
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 238842685,
+        "osm_key": "amenity",
+        "osm_value": "fuel",
+        "type": "house",
+        "name": "Autolines Petrol Pump",
+        "street": "लकाकी रस्ता",
+        "district": "Model Colony",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411016",
+        "countrycode": "IN",
+        "extent": [
+          73.8430713,
+          18.5317632,
+          73.8435878,
+          18.5314944
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8433295,
+          18.5316289
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 230078114,
+        "osm_key": "amenity",
+        "osm_value": "fuel",
+        "type": "house",
+        "name": "Gogate Petrol Pump",
+        "street": "Karve Road",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN",
+        "extent": [
+          73.8333182,
+          18.5102134,
+          73.8337185,
+          18.5099087
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8335183,
+          18.510061
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "W",
+        "osm_id": 359914776,
+        "osm_key": "amenity",
+        "osm_value": "fuel",
+        "type": "house",
+        "name": "Shri Seva Petrol Pump",
+        "street": "Shivajinagar",
+        "district": "Model Colony",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411016",
+        "countrycode": "IN",
+        "extent": [
+          73.8352152,
+          18.5373313,
+          73.8354427,
+          18.5371343
+        ]
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8353289,
+          18.5372328
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 283204710,
+        "osm_key": "amenity",
+        "osm_value": "fuel",
+        "type": "house",
+        "name": "Roshini Petrol Pump",
+        "street": "North Main Road",
+        "locality": "Koregaon Park",
+        "district": "Ghorpuri",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "MH",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.885693,
+          18.539254
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 518664242,
+        "osm_key": "amenity",
+        "osm_value": "fuel",
+        "type": "house",
+        "name": "Mukul Petrol Pump",
+        "street": "North Main Road",
+        "locality": "Koregaon Park",
+        "district": "Ghorpuri",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Koregaon Park",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.885683,
+          18.53956
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "way",
+      "id": 218059567,
+      "tags": {
+        "name": "Kulkarni Petrol Pump",
+        "amenity": "fuel"
+      },
+      "center": {
+        "lat": 18.51312,
+        "lon": 73.8447598
+      }
+    },
+    {
+      "type": "way",
+      "id": 238842685,
+      "tags": {
+        "name": "Autolines Petrol Pump",
+        "amenity": "fuel"
+      },
+      "center": {
+        "lat": 18.5316289,
+        "lon": 73.8433295
+      }
+    },
+    {
+      "type": "way",
+      "id": 230078114,
+      "tags": {
+        "name": "Gogate Petrol Pump",
+        "amenity": "fuel"
+      },
+      "center": {
+        "lat": 18.510061,
+        "lon": 73.8335183
+      }
+    },
+    {
+      "type": "way",
+      "id": 359914776,
+      "tags": {
+        "name": "Shri Seva Petrol Pump",
+        "amenity": "fuel"
+      },
+      "center": {
+        "lat": 18.5372328,
+        "lon": 73.8353289
+      }
+    },
+    {
+      "type": "node",
+      "id": 283204710,
+      "tags": {
+        "name": "Roshini Petrol Pump",
+        "amenity": "fuel"
+      },
+      "lat": 18.539254,
+      "lon": 73.885693
+    },
+    {
+      "type": "node",
+      "id": 518664242,
+      "tags": {
+        "name": "Mukul Petrol Pump",
+        "amenity": "fuel"
+      },
+      "lat": 18.53956,
+      "lon": 73.885683
+    }
+  ]
+}

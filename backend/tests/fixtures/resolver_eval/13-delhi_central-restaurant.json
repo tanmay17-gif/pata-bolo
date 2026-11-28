@@ -1,0 +1,415 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:41Z",
+  "query": {
+    "q": "restaurant",
+    "lat": 28.6328,
+    "lon": 77.2197,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 7110019814,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "National Restaurant",
+        "street": "Outer Circle",
+        "locality": "Kashmiri Market",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2225088,
+          28.6345219
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2709534496,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Keshav Restaurant",
+        "street": "Radial Road 6",
+        "locality": "D-Block",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2230833,
+          28.6337495
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1940318525,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Club India Restaurant",
+        "street": "Tooti Chowk (Subzi Mandi)",
+        "locality": "Aram Bagh",
+        "district": "Karol Bagh",
+        "county": "Central Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110055",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2137081,
+          28.6409319
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 3242109311,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "The Exotic Rooftop Restaurant",
+        "street": "Tooti Chowk (Subzi Mandi)",
+        "locality": "Aram Bagh",
+        "district": "Karol Bagh",
+        "county": "Central Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110055",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2137687,
+          28.6409844
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1940318549,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "New Mt. Everest Restaurant",
+        "street": "Main Bazar Road",
+        "locality": "Aram Bagh",
+        "district": "Karol Bagh",
+        "county": "Central Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110055",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.213836,
+          28.641034
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 12896559854,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Kaleva All day Diner Family Restaurant",
+        "street": "Bangla Sahib Road",
+        "locality": "Ashok Place",
+        "district": "Connaught Place",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2084316,
+          28.6330218
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 7222985985,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Singh’s café & restaurant",
+        "street": "1176 Main Bazar",
+        "locality": "Aram Bagh",
+        "district": "Karol Bagh",
+        "county": "Central Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110055",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2134007,
+          28.6411587
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 6094909115,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Grand Singh restaurant",
+        "street": "Main Bazar Road",
+        "locality": "Aram Bagh",
+        "district": "Karol Bagh",
+        "county": "Central Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110055",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.211572,
+          28.6407001
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 11601332069,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Guru Kirpa Restaurant",
+        "street": "Chandni Chowk",
+        "locality": "Dharampura",
+        "district": "Old Delhi",
+        "city": "Delhi",
+        "county": "Old Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110006",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2329761,
+          28.6562798
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 7044738885,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Vegetarian Restaurant",
+        "street": "Church Mission Road",
+        "locality": "Mori Gate",
+        "district": "City & Sadar",
+        "city": "Delhi",
+        "county": "Old Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110006",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.2235649,
+          28.6599133
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 14155679557,
+        "osm_key": "amenity",
+        "osm_value": "restaurant",
+        "type": "house",
+        "name": "Sikkim Restaurant",
+        "street": "Panchsheel Marg",
+        "district": "Chanakyapuri",
+        "city": "New Delhi",
+        "county": "New Delhi",
+        "state": "Delhi",
+        "country": "India",
+        "postcode": "110021",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          77.1864342,
+          28.5995161
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 7110019814,
+      "tags": {
+        "name": "National Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.6345219,
+      "lon": 77.2225088
+    },
+    {
+      "type": "node",
+      "id": 2709534496,
+      "tags": {
+        "name": "Keshav Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.6337495,
+      "lon": 77.2230833
+    },
+    {
+      "type": "node",
+      "id": 1940318525,
+      "tags": {
+        "name": "Club India Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.6409319,
+      "lon": 77.2137081
+    },
+    {
+      "type": "node",
+      "id": 3242109311,
+      "tags": {
+        "name": "The Exotic Rooftop Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.6409844,
+      "lon": 77.2137687
+    },
+    {
+      "type": "node",
+      "id": 1940318549,
+      "tags": {
+        "name": "New Mt. Everest Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.641034,
+      "lon": 77.213836
+    },
+    {
+      "type": "node",
+      "id": 12896559854,
+      "tags": {
+        "name": "Kaleva All day Diner Family Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.6330218,
+      "lon": 77.2084316
+    },
+    {
+      "type": "node",
+      "id": 7222985985,
+      "tags": {
+        "name": "Singh’s café & restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.6411587,
+      "lon": 77.2134007
+    },
+    {
+      "type": "node",
+      "id": 6094909115,
+      "tags": {
+        "name": "Grand Singh restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.6407001,
+      "lon": 77.211572
+    },
+    {
+      "type": "node",
+      "id": 11601332069,
+      "tags": {
+        "name": "Guru Kirpa Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.6562798,
+      "lon": 77.2329761
+    },
+    {
+      "type": "node",
+      "id": 7044738885,
+      "tags": {
+        "name": "Vegetarian Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.6599133,
+      "lon": 77.2235649
+    },
+    {
+      "type": "node",
+      "id": 14155679557,
+      "tags": {
+        "name": "Sikkim Restaurant",
+        "amenity": "restaurant"
+      },
+      "lat": 28.5995161,
+      "lon": 77.1864342
+    }
+  ]
+}

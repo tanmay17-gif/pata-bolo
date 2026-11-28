@@ -1,0 +1,161 @@
+{
+  "source": "photon_live_osm",
+  "queried_at": "2026-11-28T09:09:46Z",
+  "query": {
+    "q": "pharmacy",
+    "lat": 18.5204,
+    "lon": 73.8567,
+    "limit": 30
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 1534401106,
+        "osm_key": "amenity",
+        "osm_value": "pharmacy",
+        "type": "house",
+        "name": "Apollo Pharmacy",
+        "street": "Dr. Ketkar Path",
+        "district": "Erandwane",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411004",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8339486,
+          18.517157
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 6201856569,
+        "osm_key": "amenity",
+        "osm_value": "pharmacy",
+        "type": "house",
+        "name": "Apollo Pharmacy",
+        "street": "Rajarshi Shahu Maharaj Path",
+        "locality": "Bund Garden T.P.S",
+        "district": "Somwar Peth",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8762452,
+          18.5357769
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 2036734415,
+        "osm_key": "amenity",
+        "osm_value": "pharmacy",
+        "type": "house",
+        "name": "Apollo Pharmacy",
+        "street": "Solapur Road",
+        "district": "Fatima Nagar",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411040",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8990745,
+          18.5063944
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "osm_type": "N",
+        "osm_id": 14023876018,
+        "osm_key": "amenity",
+        "osm_value": "pharmacy",
+        "type": "house",
+        "housenumber": "00",
+        "name": "Apollo Pharmacy",
+        "street": "Lane 5",
+        "locality": "Koregaon Park",
+        "district": "Ghorpuri",
+        "city": "Pune",
+        "county": "Pune City Subdistrict",
+        "state": "Maharashtra",
+        "country": "India",
+        "postcode": "411001",
+        "countrycode": "IN"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          73.8986201,
+          18.539398
+        ]
+      }
+    }
+  ],
+  "elements": [
+    {
+      "type": "node",
+      "id": 1534401106,
+      "tags": {
+        "name": "Apollo Pharmacy",
+        "amenity": "pharmacy"
+      },
+      "lat": 18.517157,
+      "lon": 73.8339486
+    },
+    {
+      "type": "node",
+      "id": 6201856569,
+      "tags": {
+        "name": "Apollo Pharmacy",
+        "amenity": "pharmacy"
+      },
+      "lat": 18.5357769,
+      "lon": 73.8762452
+    },
+    {
+      "type": "node",
+      "id": 2036734415,
+      "tags": {
+        "name": "Apollo Pharmacy",
+        "amenity": "pharmacy"
+      },
+      "lat": 18.5063944,
+      "lon": 73.8990745
+    },
+    {
+      "type": "node",
+      "id": 14023876018,
+      "tags": {
+        "name": "Apollo Pharmacy",
+        "amenity": "pharmacy"
+      },
+      "lat": 18.539398,
+      "lon": 73.8986201
+    }
+  ]
+}
