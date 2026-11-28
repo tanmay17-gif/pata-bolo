@@ -32,12 +32,14 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
 
     # Map services
-    nominatim_email: str = "patabolo@example.com"
+    nominatim_email: str = ""
     overpass_urls: str = "https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://overpass.private.coffee/api/interpreter"
     nominatim_url: str = "https://nominatim.openstreetmap.org"
+    public_url: str = ""
+    repo_url: str = ""
     osrm_url: str = "https://router.project-osrm.org"
     tile_url: str = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-    contact_email: str = "patabolo@example.com"
+    contact_email: str = ""
 
     # Feature flags
     demo_fixture: str = ""  # set to "1" to force fixture mode

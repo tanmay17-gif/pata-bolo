@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import re
 import time
 from pathlib import Path
@@ -22,6 +23,7 @@ from backend.app.circuit_breaker import get_breaker
 from backend.app.concurrency import acquire_with_timeout, upstream_semaphore
 from backend.app.config import settings
 from backend.app.metrics import metrics
+from backend.app.osm_http import exception_message, request as osm_request, user_agent
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +42,6 @@ _photon_cache: dict[str, tuple[float, list[dict]]] = {}
 _nominatim_search_cache: dict[str, tuple[float, list[dict]]] = {}
 _OVERPASS_TTL = 86400        # 24 h
 _NOMINATIM_TTL = 7 * 86400   # 7 d
-_last_nominatim_ts = 0.0
-_last_photon_ts = 0.0
 
 
 def _overpass_mirrors() -> list[str]:
@@ -53,8 +53,7 @@ def _overpass_mirrors() -> list[str]:
 
 
 def _user_agent() -> str:
-    email = settings.contact_email or settings.nominatim_email or "patabolo@example.com"
-    return f"PataBolo/2.0 ({email})"
+    return user_agent()
 
 
 def _cache_key(lat: float, lng: float, radius: int) -> str:
@@ -185,7 +184,6 @@ async def geocode_area(
     Geocode a spoken area hint via Nominatim.
     Respects 1 req/sec rate limit, circuit breaker, and 7d cache.
     """
-    global _last_nominatim_ts
     q = area_hint.strip().lower()
     if not q:
         return None
@@ -218,62 +216,54 @@ async def geocode_area(
         logger.warning("Nominatim circuit breaker open; skipping geocode")
         return None
 
-    wait = 1.0 - (now - _last_nominatim_ts)
-    if wait > 0:
-        await asyncio.sleep(wait)
-
     nominatim_base = settings.nominatim_url.rstrip("/")
     search_url = f"{nominatim_base}/search" if not nominatim_base.endswith("/search") else nominatim_base
-    headers = {"User-Agent": _user_agent()}
     params = {"q": f"{area_hint}, India", "format": "json", "limit": 1}
 
     try:
         request_started = time.perf_counter()
         async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-            _last_nominatim_ts = time.time()
-            async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
-                resp = await client.get(search_url, params=params)
-                resp.raise_for_status()
-                items = resp.json()
-                breaker.record_success()
-                if items:
-                    coords = (float(items[0]["lat"]), float(items[0]["lon"]))
-                    _nominatim_cache[q] = (time.time(), coords)
-                    if trace is not None:
-                        trace.append({
-                            "step": "query",
-                            "ms": round((time.perf_counter() - request_started) * 1000, 1),
-                            "detail": "Nominatim geocode (1 result)",
-                            "data": {
-                                "service": "nominatim",
-                                "radius_m": None,
-                                "filters": {"q": area_hint, "country": "India"},
-                                "count_returned": 1,
-                                "cap_hit": False,
-                                "timeout": False,
-                                "source": "live",
-                            },
-                        })
-                    return coords
+            resp = await osm_request("nominatim", "GET", search_url, params=params, timeout=8.0)
+            items = resp.json()
+            breaker.record_success()
+            if items:
+                coords = (float(items[0]["lat"]), float(items[0]["lon"]))
+                _nominatim_cache[q] = (time.time(), coords)
                 if trace is not None:
                     trace.append({
                         "step": "query",
                         "ms": round((time.perf_counter() - request_started) * 1000, 1),
-                        "detail": "Nominatim geocode (0 results)",
+                        "detail": "Nominatim geocode (1 result)",
                         "data": {
                             "service": "nominatim",
                             "radius_m": None,
                             "filters": {"q": area_hint, "country": "India"},
-                            "count_returned": 0,
+                            "count_returned": 1,
                             "cap_hit": False,
                             "timeout": False,
                             "source": "live",
                         },
                     })
+                return coords
+            if trace is not None:
+                trace.append({
+                    "step": "query",
+                    "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                    "detail": "Nominatim geocode (0 results)",
+                    "data": {
+                        "service": "nominatim",
+                        "radius_m": None,
+                        "filters": {"q": area_hint, "country": "India"},
+                        "count_returned": 0,
+                        "cap_hit": False,
+                        "timeout": False,
+                        "source": "live",
+                    },
+                })
     except Exception as exc:
         breaker.record_failure()
         metrics.record_upstream_failure("nominatim")
-        logger.warning("Nominatim geocode failed for %r: %s", area_hint, exc)
+        logger.warning("Nominatim geocode failed for %r: %s", area_hint, exception_message(exc))
         if trace is not None:
             trace.append({
                 "step": "query",
@@ -377,41 +367,37 @@ async def fetch_candidates(
 );
 out center geom tags 400;
 """
-    headers = {"User-Agent": _user_agent(), "Accept": "application/json, */*"}
-
     for mirror in _overpass_mirrors():
         request_started = time.perf_counter()
         try:
             async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-                async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
-                    resp = await client.post(mirror, data={"data": query})
-                    resp.raise_for_status()
-                    elements = resp.json().get("elements", [])
-                    cap_hit = len(elements) >= 400
-                    if len(elements) >= 400:
-                        logger.info("Overpass result cap (400) reached at (%.4f, %.4f, r=%d); dense area may be truncated", lat, lng, radius)
-                    _cache[key] = (now, elements)
-                    breaker.record_success()
-                    if trace is not None:
-                        trace.append({
-                            "step": "query",
-                            "ms": round((time.perf_counter() - request_started) * 1000, 1),
-                            "detail": f"Overpass {mirror} ({len(elements)} results)",
-                            "data": {
-                                "service": "overpass",
-                                "mirror": mirror,
-                                "radius_m": radius,
-                                "filters": ['nwr["name"]', 'way["highway"]'],
-                                "count_returned": len(elements),
-                                "cap_hit": cap_hit,
-                                "timeout": False,
-                                "source": "live",
-                            },
-                        })
-                    return elements, "live"
+                resp = await osm_request("overpass", "POST", mirror, data={"data": query}, timeout=10.0)
+                elements = resp.json().get("elements", [])
+                cap_hit = len(elements) >= 400
+                if len(elements) >= 400:
+                    logger.info("Overpass result cap (400) reached at (%.4f, %.4f, r=%d); dense area may be truncated", lat, lng, radius)
+                _cache[key] = (now, elements)
+                breaker.record_success()
+                if trace is not None:
+                    trace.append({
+                        "step": "query",
+                        "ms": round((time.perf_counter() - request_started) * 1000, 1),
+                        "detail": f"Overpass {mirror} ({len(elements)} results)",
+                        "data": {
+                            "service": "overpass",
+                            "mirror": mirror,
+                            "radius_m": radius,
+                            "filters": ['nwr["name"]', 'way["highway"]'],
+                            "count_returned": len(elements),
+                            "cap_hit": cap_hit,
+                            "timeout": False,
+                            "source": "live",
+                        },
+                    })
+                return elements, "live"
         except Exception as exc:
             metrics.record_upstream_failure("overpass")
-            logger.warning("Overpass mirror %s failed: %s", mirror, exc)
+            logger.warning("Overpass mirror %s failed: %s", mirror, exception_message(exc))
             if trace is not None:
                 trace.append({
                     "step": "query",
@@ -529,34 +515,31 @@ async def fetch_landmark_candidates(
         )
         return [], "unavailable"
 
-    headers = {"User-Agent": _user_agent(), "Accept": "application/json, */*"}
     for mirror in _overpass_mirrors():
         request_started = time.perf_counter()
         try:
             async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-                async with httpx.AsyncClient(timeout=25.0, headers=headers) as client:
-                    resp = await client.post(mirror, data={"data": query})
-                    resp.raise_for_status()
-                    elements = resp.json().get("elements", [])
-                    _cache[key] = (time.time(), elements)
-                    breaker.record_success()
-                    _append_query_trace(
-                        trace,
-                        service="overpass",
-                        radius=radius,
-                        filters=filters,
-                        count=len(elements),
-                        cap_hit=False,
-                        timeout=False,
-                        source="live",
-                        detail=f"Overpass {mirror} ({len(elements)} elements)",
-                        elapsed_ms=(time.perf_counter() - request_started) * 1000,
-                        extra={"mirror": mirror},
-                    )
-                    return elements, "live"
+                resp = await osm_request("overpass", "POST", mirror, data={"data": query}, timeout=25.0)
+                elements = resp.json().get("elements", [])
+                _cache[key] = (time.time(), elements)
+                breaker.record_success()
+                _append_query_trace(
+                    trace,
+                    service="overpass",
+                    radius=radius,
+                    filters=filters,
+                    count=len(elements),
+                    cap_hit=False,
+                    timeout=False,
+                    source="live",
+                    detail=f"Overpass {mirror} ({len(elements)} elements)",
+                    elapsed_ms=(time.perf_counter() - request_started) * 1000,
+                    extra={"mirror": mirror},
+                )
+                return elements, "live"
         except Exception as exc:
             metrics.record_upstream_failure("overpass")
-            logger.warning("Overpass landmark query %s failed: %s", mirror, exc)
+            logger.warning("Overpass landmark query %s failed: %s", mirror, exception_message(exc))
             _append_query_trace(
                 trace,
                 service="overpass",
@@ -618,7 +601,6 @@ async def search_photon(
         return []
 
     ck = f"{q.lower()}|{round(lat, 2) if lat is not None else 'x'}|{round(lng, 2) if lng is not None else 'x'}|{radius_m}"
-    global _last_photon_ts
     now = time.time()
     if ck in _photon_cache:
         ts, data = _photon_cache[ck]
@@ -645,20 +627,13 @@ async def search_photon(
         params["lat"] = lat
         params["lon"] = lng
 
-    headers = {"User-Agent": _user_agent(), "Accept": "application/json"}
-    wait = 1.0 - (now - _last_photon_ts)
-    if wait > 0:
-        await asyncio.sleep(wait)
     request_started = time.perf_counter()
     try:
         async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-            _last_photon_ts = time.time()
-            async with httpx.AsyncClient(timeout=5.0, headers=headers) as client:
-                resp = await client.get("https://photon.komoot.io/api/", params=params)
-                resp.raise_for_status()
-                features = resp.json().get("features", [])
+            resp = await osm_request("photon", "GET", "https://photon.komoot.io/api/", params=params, timeout=5.0)
+            features = resp.json().get("features", [])
     except Exception as exc:
-        logger.warning("Photon search failed for %r: %s", q, exc)
+        logger.warning("Photon search failed for %r: %s", q, exception_message(exc))
         if trace is not None:
             trace.append({
                 "step": "query",
@@ -731,7 +706,6 @@ async def search_nominatim(
     trace: Optional[list[dict[str, Any]]] = None,
 ) -> list[dict]:
     """Location-biased Nominatim fallback, cached and limited to one request/second."""
-    global _last_nominatim_ts
     q = query.strip()
     if not q:
         return []
@@ -760,18 +734,11 @@ async def search_nominatim(
 
     nominatim_base = settings.nominatim_url.rstrip("/")
     search_url = f"{nominatim_base}/search" if not nominatim_base.endswith("/search") else nominatim_base
-    headers = {"User-Agent": _user_agent(), "Accept": "application/json"}
-    wait = 1.0 - (now - _last_nominatim_ts)
-    if wait > 0:
-        await asyncio.sleep(wait)
     request_started = time.perf_counter()
     try:
         async with acquire_with_timeout(upstream_semaphore, timeout_s=3.0):
-            _last_nominatim_ts = time.time()
-            async with httpx.AsyncClient(timeout=8.0, headers=headers) as client:
-                response = await client.get(search_url, params=params)
-                response.raise_for_status()
-                items = response.json()
+            response = await osm_request("nominatim", "GET", search_url, params=params, timeout=8.0)
+            items = response.json()
     except Exception as exc:
         _append_query_trace(
             trace, service="nominatim", radius=radius_m,

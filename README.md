@@ -15,7 +15,7 @@ docker compose up --build
 # → http://localhost:8000
 ```
 
-**No environment variables needed.** The app starts and shows its main screen immediately.
+**No environment variables needed.** The app starts and shows its main screen immediately. For live OpenStreetMap requests, set `CONTACT_EMAIL` and `PUBLIC_URL` so upstream services can identify and contact the client.
 
 The first build downloads on-device STT/TTS models and bakes them into the image (`ARG PRELOAD_MODELS=1` by default). If the download fails for any file, the build still succeeds and the app falls back to browser STT/TTS with a friendly notice — it never crashes.
 
@@ -95,7 +95,11 @@ None required. Copy `.env.example` to `.env` only if you want optional enhanceme
 |---|---|
 | `GEMINI_API_KEY` | Optional LLM re-parsing (falls back to rules on any error) |
 | `OPENROUTER_API_KEY` | Alternative LLM provider |
-| `NOMINATIM_EMAIL` | Contact email in Nominatim User-Agent |
+| `CONTACT_EMAIL` | Contact detail in the shared OpenStreetMap-family User-Agent |
+| `PUBLIC_URL` | Public app URL used as the OpenStreetMap-family Referer and in the User-Agent |
+| `REPO_URL` | Repository URL used in the User-Agent when no public URL is configured |
+| `NOMINATIM_EMAIL` | Email query parameter for Nominatim |
+| `OVERPASS_URLS` | Comma-separated Overpass interpreter endpoints |
 | `DEMO_FIXTURE=1` | Force offline demo fixture |
 | `STT_PROVIDER=browser` | Disable server STT |
 | `TTS_PROVIDER=browser` | Disable server TTS |
