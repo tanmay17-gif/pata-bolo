@@ -81,6 +81,15 @@
     "pause": "நிறுத்து",
     "replayScrubber": "அழைப்பு மறுபதிப்பு காலவரிசை",
     "driverContactDefault": "ஓட்டுநர் ரமேஷ்",
-    "customerContact": "வாடிக்கையாளர் ஆஷா"
+    "customerContact": "வாடிக்கையாளர் ஆஷா",
+    "toastDismiss": "இடம் கிடைத்தது — திறக்க தட்டவும்",
+    "toastReceivedBanner": "ஓட்டுநருக்கு இடம் கிடைத்தது",
+    "askingCustomer": "வாடிக்கையாளரிடம் கேட்கிறோம்",
+    "openInMaps": "Maps-இல் திற",
+    "copyLink": "இணைப்பை நகலெடு",
+    "guideCustomerStub": "இன்னும் கிடைக்கவில்லை.",
+    "mapSheetTitle": "வாடிக்கையாளர் இடம்",
+    "whyThisPin": "இந்த பின் ஏன்",
+    "close": "மூடு"
   }
 }

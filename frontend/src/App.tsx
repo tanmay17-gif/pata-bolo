@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
-import { Mic, MapPin, Settings, AlertTriangle, Phone } from 'lucide-react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, Link } from 'react-router-dom';
+import { Settings, AlertTriangle } from 'lucide-react';
 
-import CustomerPage from './pages/Customer';
 import DriverPage from './pages/Driver';
 import MemoryPage from './pages/Memory';
 import EmergencyPage from './pages/Emergency';
@@ -210,41 +209,6 @@ function SettingsSheet({
   );
 }
 
-// ── Bottom nav (3 tabs: Speak, Driver, Memory) ────────────────────────────
-function BottomNav() {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const path = location.pathname;
-
-  const items = [
-    { icon: <Mic strokeWidth={1.75} />, label: 'Speak', path: '/' },
-    { icon: <Phone strokeWidth={1.75} />, label: 'Call', path: '/call' },
-    { icon: <MapPin strokeWidth={1.75} />, label: 'Memory', path: '/memory' },
-  ];
-
-  return (
-    <nav className="bottom-nav" aria-label="Main navigation">
-      {items.map(item => {
-        const isActive = item.path === '/'
-          ? (path === '/' || path === '')
-          : path.startsWith(item.path);
-        return (
-          <button
-            key={item.path}
-            className={`nav-item${isActive ? ' active' : ''}`}
-            aria-current={isActive ? 'page' : undefined}
-            onClick={() => navigate(item.path)}
-            aria-label={item.label}
-          >
-            {item.icon}
-            <span>{item.label}</span>
-          </button>
-        );
-      })}
-    </nav>
-  );
-}
-
 // ── App header ────────────────────────────────────────────────────────────
 function AppHeader({
   lang,
@@ -315,12 +279,10 @@ function AppShell({
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Single-page Call flip UI is now the home experience ('/' and '/call')
+  // Single-page Call flip UI is the home experience ('/' and '/call')
   const isCallPage = location.pathname === '/' || location.pathname === '' || location.pathname === '/call';
   const hideHeaderOnPaths = ['/emergency', '/privacy'];
   const showHeader = !isCallPage && !hideHeaderOnPaths.some(p => location.pathname.startsWith(p));
-  const hideNavOnPaths = ['/', '/call', '/emergency', '/d/', '/privacy'];
-  const showNav = !hideNavOnPaths.includes(location.pathname) && !location.pathname.startsWith('/d/');
 
   return (
     <div className="page-shell">
@@ -337,16 +299,13 @@ function AppShell({
         <Routes>
           <Route path="/" element={<CallPage onOpenSettings={() => setSettingsOpen(true)} onOpenMemory={() => navigate('/memory')} onSOS={() => navigate('/emergency')} />} />
           <Route path="/call" element={<CallPage onOpenSettings={() => setSettingsOpen(true)} onOpenMemory={() => navigate('/memory')} onSOS={() => navigate('/emergency')} />} />
-          <Route path="/speak" element={<CustomerPage />} />
-          <Route path="/driver" element={<DriverPage />} />
           <Route path="/d/:digipin" element={<DriverPage />} />
           <Route path="/memory" element={<MemoryPage />} />
           <Route path="/emergency" element={<EmergencyPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>
-
-      {showNav && <BottomNav />}
 
       <SettingsSheet
         open={settingsOpen}

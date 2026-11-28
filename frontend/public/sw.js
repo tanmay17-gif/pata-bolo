@@ -1,5 +1,5 @@
 // Minimal service worker: caches static shell only; NEVER caches /api/*
-const CACHE_NAME = 'patabolo-shell-v2';
+const CACHE_NAME = 'patabolo-shell-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

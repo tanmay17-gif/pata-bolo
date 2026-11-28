@@ -81,6 +81,15 @@
     "pause": "Pause",
     "replayScrubber": "Call replay timeline",
     "driverContactDefault": "Driver Ramesh",
-    "customerContact": "Customer Asha"
+    "customerContact": "Customer Asha",
+    "toastDismiss": "Location received — tap to open",
+    "toastReceivedBanner": "Driver received a location",
+    "askingCustomer": "Asking the customer",
+    "openInMaps": "Open in Maps",
+    "copyLink": "Copy link",
+    "guideCustomerStub": "Not available yet.",
+    "mapSheetTitle": "Customer location",
+    "whyThisPin": "Why this pin",
+    "close": "Close"
   }
 }

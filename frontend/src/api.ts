@@ -77,10 +77,21 @@ export interface CallTraceStep {
 
 export interface CallAction {
   to: 'driver' | 'customer';
-  kind: 'speak' | 'show' | 'ask' | 'noop';
+  kind: 'speak' | 'show' | 'ask' | 'noop' | 'notify';
   text: string;
   lang: string;
-  payload: Record<string, any>;
+  payload: Record<string, any> & {
+    title?: string;
+    body?: string;
+    distance_m?: number | null;
+    lat?: number;
+    lng?: number;
+    radius_m?: number;
+    digipin?: string;
+    confidence?: number;
+    link?: string;
+    guide?: any;
+  };
 }
 
 export interface CallUtteranceResponse {

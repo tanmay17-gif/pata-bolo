@@ -6,7 +6,7 @@ import React, {
   useState, useEffect, useRef, useCallback, useContext, useReducer,
 } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Settings, Phone, PhoneOff, ChevronUp, Volume2, MapPin, Copy, Check, ExternalLink, AlertTriangle } from 'lucide-react';
+import { Settings, Phone, ChevronUp, Volume2, MapPin, Copy, Check, ExternalLink, AlertTriangle, X, Navigation } from 'lucide-react';
 import { LangContext, ConfigContext, SettingsContext } from '../App';
 import { api, type CallUtteranceResponse, type CallScript, type GPS } from '../api';
 import { type Lang, TRANSLATIONS } from '../i18n/translations';
@@ -52,6 +52,19 @@ interface ReplayEvent {
 
 type LayerNode = 'heard' | 'understood' | 'placed' | 'delivered' | 'idle';
 
+export interface DriverToastData {
+  title: string;
+  body: string;
+  distance_m?: number | null;
+  lat: number;
+  lng: number;
+  radius_m: number;
+  digipin: string;
+  confidence: number;
+  link: string;
+  guide?: any;
+}
+
 interface CallState {
   callId: string | null;
   face: Face;
@@ -60,6 +73,11 @@ interface CallState {
   isSpeaking: boolean;
   bubbles: Bubble[];
   pin: PinResult | null;
+  driverToast: DriverToastData | null;
+  lastToast: DriverToastData | null;
+  toastDismissed: boolean;
+  mapSheetOpen: boolean;
+  askingCustomer: boolean;
   layerStatus: LayerNode;
   layerText: string;
   trace: TraceStep[];
@@ -83,6 +101,11 @@ type Action =
   | { type: 'SET_SPEAKING'; v: boolean }
   | { type: 'ADD_BUBBLE'; b: Bubble }
   | { type: 'SET_PIN'; pin: PinResult | null }
+  | { type: 'SET_DRIVER_TOAST'; toast: DriverToastData }
+  | { type: 'DISMISS_TOAST' }
+  | { type: 'OPEN_MAP_SHEET' }
+  | { type: 'CLOSE_MAP_SHEET' }
+  | { type: 'SET_ASKING_CUSTOMER'; v: boolean }
   | { type: 'SET_LAYER'; status: LayerNode; text: string; trace?: TraceStep[] }
   | { type: 'TICK' }
   | { type: 'SET_CALL_ID'; id: string }
@@ -116,6 +139,22 @@ function reducer(s: CallState, a: Action): CallState {
       return { ...s, bubbles: [...s.bubbles, a.b] };
     case 'SET_PIN':
       return { ...s, pin: a.pin };
+    case 'SET_DRIVER_TOAST':
+      return {
+        ...s,
+        driverToast: a.toast,
+        lastToast: a.toast,
+        toastDismissed: false,
+        askingCustomer: false,
+      };
+    case 'DISMISS_TOAST':
+      return { ...s, driverToast: null, toastDismissed: true };
+    case 'OPEN_MAP_SHEET':
+      return { ...s, mapSheetOpen: true, driverToast: null, toastDismissed: false };
+    case 'CLOSE_MAP_SHEET':
+      return { ...s, mapSheetOpen: false };
+    case 'SET_ASKING_CUSTOMER':
+      return { ...s, askingCustomer: a.v };
     case 'SET_LAYER':
       return { ...s, layerStatus: a.status, layerText: a.text, trace: a.trace ?? s.trace };
     case 'TICK':
@@ -159,6 +198,11 @@ const initState: CallState = {
   isSpeaking: false,
   bubbles: [],
   pin: null,
+  driverToast: null,
+  lastToast: null,
+  toastDismissed: false,
+  mapSheetOpen: false,
+  askingCustomer: false,
   layerStatus: 'idle',
   layerText: '',
   trace: [],
@@ -225,6 +269,9 @@ function LayerStrip({
   status, text, trace, pin,
   sheetOpen, sheetTab, dispatch,
   demoRunning,
+  toastDismissed,
+  hasToast,
+  driverLang,
 }: {
   status: LayerNode;
   text: string;
@@ -234,9 +281,13 @@ function LayerStrip({
   sheetTab: 'trace' | 'connect';
   dispatch: React.Dispatch<Action>;
   demoRunning: boolean;
+  toastDismissed?: boolean;
+  hasToast?: boolean;
+  driverLang?: Lang;
 }) {
   const activeIdx = NODE_ORDER[status] ?? -1;
   const processing = status !== 'idle' && status !== 'delivered';
+  const callT = TRANSLATIONS[driverLang ?? 'en'].call;
 
   return (
     <div className="layer-strip" role="complementary" aria-label="Pata Bolo layer status">
@@ -275,6 +326,24 @@ function LayerStrip({
           <span className="layer-strip-text">{text || 'Tap the mic or run the demo.'}</span>
           <ChevronUp size={14} strokeWidth={1.75} style={{ opacity: 0.5, transform: sheetOpen ? 'rotate(180deg)' : undefined }} />
         </div>
+        {toastDismissed && hasToast && (
+          <span
+            role="button"
+            tabIndex={0}
+            className="layer-toast-pill"
+            onClick={(e) => { e.stopPropagation(); dispatch({ type: 'OPEN_MAP_SHEET' }); }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.stopPropagation();
+                dispatch({ type: 'OPEN_MAP_SHEET' });
+              }
+            }}
+          >
+            <MapPin size={12} strokeWidth={1.75} />
+            {callT.toastDismiss}
+          </span>
+        )}
       </button>
 
       {/* expanded sheet */}
@@ -388,6 +457,177 @@ function ConnectDiagram() {
   );
 }
 
+// ── Driver toast & full-screen map sheet ───────────────────────────────────
+
+export function DriverToast({
+  toast,
+  onOpen,
+  onDismiss,
+}: {
+  toast: DriverToastData;
+  onOpen: () => void;
+  onDismiss: () => void;
+}) {
+  const touchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    const t = setTimeout(onDismiss, 8000);
+    return () => clearTimeout(t);
+  }, [toast, onDismiss]);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartX.current = e.touches[0].clientX;
+  };
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartX.current === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(dx) > 50) {
+      e.stopPropagation();
+      onDismiss();
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className="driver-toast"
+      role="status"
+      aria-live="polite"
+      onClick={onOpen}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+    >
+      <div className="driver-toast-icon" aria-hidden="true">
+        <MapPin size={16} strokeWidth={1.75} />
+      </div>
+      <div className="driver-toast-content">
+        <div className="driver-toast-title">{toast.title}</div>
+        <div className="driver-toast-body">
+          {toast.body}
+          {typeof toast.distance_m === 'number' ? ` (${toast.distance_m} m)` : ''}
+        </div>
+      </div>
+      <div className="driver-toast-progress" aria-hidden="true" />
+    </button>
+  );
+}
+
+function formatDigipinGrouped(dp: string): string {
+  const clean = dp.replace(/-/g, '');
+  if (clean.length === 10) {
+    return `${clean.slice(0, 3)}-${clean.slice(3, 6)}-${clean.slice(6, 10)}`;
+  }
+  return dp;
+}
+
+export function MapSheet({
+  toast,
+  pin,
+  driverPos,
+  driverLang,
+  onClose,
+  onUtterance,
+}: {
+  toast: DriverToastData;
+  pin: PinResult | null;
+  driverPos: { lat: number; lng: number } | null;
+  driverLang: Lang;
+  onClose: () => void;
+  onUtterance: (text: string, speaker: Face) => Promise<void>;
+}) {
+  const [copiedLink, setCopiedLink] = useState(false);
+  const callT = TRANSLATIONS[driverLang].call;
+  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${toast.lat},${toast.lng}`;
+  const sharePath = toast.link || `/d/${encodeURIComponent(toast.digipin)}`;
+
+  const handleCopyLink = async () => {
+    const fullUrl = `${window.location.origin}${sharePath}`;
+    await navigator.clipboard?.writeText(fullUrl).catch(() => {});
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  return (
+    <div className="map-sheet" role="dialog" aria-modal="true" aria-label={callT.mapSheetTitle}>
+      <div className="map-sheet-header">
+        <h2 className="map-sheet-title">{toast.title || callT.mapSheetTitle}</h2>
+        <button className="map-sheet-close" onClick={onClose} aria-label={callT.close}>
+          <X size={20} strokeWidth={1.75} />
+        </button>
+      </div>
+
+      <div className="map-sheet-map">
+        <MapView
+          pin={{ lat: toast.lat, lng: toast.lng, radius_m: toast.radius_m }}
+          constraints={pin?.constraints ?? []}
+          candidates={pin?.candidates ?? []}
+          driverPos={driverPos ?? undefined}
+          routeCoords={toast.guide?.route_coords ?? pin?.routeCoords}
+        />
+      </div>
+
+      <div className="map-sheet-body">
+        <div className="map-sheet-digipin-row">
+          <div>
+            <div className="call-pin-label">DIGIPIN</div>
+            <div className="map-sheet-digipin">{formatDigipinGrouped(toast.digipin)}</div>
+          </div>
+          <div style={{ minWidth: 110 }}>
+            <div className="call-pin-label">{TRANSLATIONS[driverLang].confidence}</div>
+            <ConfBar c={toast.confidence} />
+          </div>
+        </div>
+
+        <p className="text-sm" style={{ marginTop: 8, color: 'var(--ink)' }}>{toast.body}</p>
+
+        {pin?.candidates && pin.candidates.length > 0 && (
+          <details className="map-sheet-why">
+            <summary>{callT.whyThisPin}</summary>
+            <ul style={{ marginTop: 6, paddingLeft: 16 }}>
+              {pin.candidates.slice(0, 3).map((c, idx) => (
+                <li key={idx}>
+                  {c.name} ({Math.round(c.score * 100)}%)
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        <div className="map-sheet-actions">
+          <a
+            href={mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-primary"
+          >
+            <Navigation size={15} strokeWidth={1.75} />
+            {callT.openInMaps}
+          </a>
+          <button type="button" className="btn btn-secondary" onClick={handleCopyLink}>
+            {copiedLink ? <Check size={15} strokeWidth={1.75} /> : <Copy size={15} strokeWidth={1.75} />}
+            {copiedLink ? TRANSLATIONS[driverLang].copied : callT.copyLink}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => { onClose(); onUtterance('Phir se bolo, samajh nahin aaya', 'driver'); }}
+          >
+            {callT.phirSeBolo}
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => { onClose(); onUtterance('Pahunch gaya', 'driver'); }}
+          >
+            {callT.pahunchGaya}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Bubble ─────────────────────────────────────────────────────────────────
 
 function SpeechBubble({ b, isSelf }: { b: Bubble; isSelf: boolean }) {
@@ -480,6 +720,23 @@ function CustomerFace({
           </button>
         </div>
       </div>
+
+      {/* banner when auto-follow is off and driver received a location */}
+      {!state.autoFollow && state.driverToast && (
+        <button
+          type="button"
+          className="driver-toast-banner"
+          role="status"
+          aria-live="polite"
+          onClick={() => {
+            dispatch({ type: 'FLIP', face: 'driver', manual: true });
+            dispatch({ type: 'OPEN_MAP_SHEET' });
+          }}
+        >
+          <MapPin size={16} strokeWidth={1.75} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <span>{TRANSLATIONS[state.customerLang].call.toastReceivedBanner}</span>
+        </button>
+      )}
 
       {/* bubbles */}
       <div className="call-bubbles" role="log" aria-label="Conversation">
@@ -672,6 +929,22 @@ function DriverFace({
           </button>
         </div>
       </div>
+
+      {/* driver location toast (never rendered on customer face) */}
+      {state.driverToast && (
+        <DriverToast
+          toast={state.driverToast}
+          onOpen={() => dispatch({ type: 'OPEN_MAP_SHEET' })}
+          onDismiss={() => dispatch({ type: 'DISMISS_TOAST' })}
+        />
+      )}
+
+      {/* asking customer status when driver asked and no pin yet */}
+      {state.askingCustomer && !state.driverToast && (
+        <div className="call-driver-asking" role="status" aria-live="polite">
+          {TRANSLATIONS[state.driverLang].call.askingCustomer}
+        </div>
+      )}
 
       {/* map */}
       <div className="call-driver-map">
@@ -936,10 +1209,12 @@ export default function CallPage({
     dispatch({ type: 'SET_REPLAY', events: [...state.replayEvents, evt] });
 
     // Apply actions
+    const hasNotify = (res.actions ?? []).some(a => a.kind === 'notify' && a.to === 'driver');
     for (const action of res.actions ?? []) {
       if (action.kind === 'show' && action.payload?.digipin) {
         // pin result
-        const guide = res.actions?.find(a => a.to === 'driver')?.payload?.guide;
+        const driverAct = res.actions?.find(a => a.to === 'driver' && (a.kind === 'speak' || a.kind === 'notify'));
+        const guide = driverAct?.payload?.guide;
         dispatch({
           type: 'SET_PIN',
           pin: {
@@ -948,7 +1223,7 @@ export default function CallPage({
             lat: res.pin?.lat ?? 19.0760,
             lng: res.pin?.lng ?? 72.8777,
             radius_m: res.pin?.radius_m ?? 50,
-            driverInstruction: res.actions?.find(a => a.to === 'driver' && a.kind === 'speak')?.text,
+            driverInstruction: driverAct?.text,
             driverLang: state.driverLang,
             routeCoords: guide?.route_coords,
             driverPos: state.driverPos ?? undefined,
@@ -957,27 +1232,71 @@ export default function CallPage({
           },
         });
         dispatch({ type: 'SET_LAYER', status: 'delivered', text: `Pin placed: ${action.payload.digipin}`, trace: res.trace });
-        dispatch({ type: 'AUTO_FLIP', face: 'customer' });
+        if (!hasNotify) {
+          dispatch({ type: 'AUTO_FLIP', face: 'customer' });
+        }
 
         // Add driver bubble with instruction
-        const driverAction = res.actions?.find(a => a.to === 'driver' && a.kind === 'speak');
-        if (driverAction) {
-          dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-drv`, speaker: 'driver', text: driverAction.text, lang: state.driverLang } });
+        if (driverAct && driverAct.text) {
+          dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-drv`, speaker: 'driver', text: driverAct.text, lang: state.driverLang } });
+        }
+      } else if (action.kind === 'notify' && action.to === 'driver') {
+        const p = action.payload || {};
+        // Flip to driver face first (respecting 1.2 s dwell), then show toast
+        dispatch({ type: 'AUTO_FLIP', face: 'driver' });
+        dispatch({
+          type: 'SET_DRIVER_TOAST',
+          toast: {
+            title: p.title || `${state.customerLang.toUpperCase()} location`,
+            body: p.body || action.text,
+            distance_m: p.distance_m ?? null,
+            lat: p.lat ?? res.pin?.lat ?? 19.0760,
+            lng: p.lng ?? res.pin?.lng ?? 72.8777,
+            radius_m: p.radius_m ?? res.pin?.radius_m ?? 50,
+            digipin: p.digipin ?? res.digipin ?? '',
+            confidence: p.confidence ?? res.confidence ?? 0.7,
+            link: p.link ?? `/d/${encodeURIComponent(p.digipin ?? res.digipin ?? '')}`,
+            guide: p.guide,
+          },
+        });
+        dispatch({ type: 'SET_LAYER', status: 'delivered', text: p.body || action.text, trace: res.trace });
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          navigator.vibrate([80, 40, 80]);
+        }
+        if (action.text) {
+          dispatch({ type: 'SET_SPEAKING', v: true });
+          speak(action.text, state.driverLang, () => dispatch({ type: 'SET_SPEAKING', v: false }));
+        }
+      } else if (action.kind === 'ask' && action.to === 'customer') {
+        dispatch({ type: 'AUTO_FLIP', face: 'customer' });
+        if (action.text) {
+          dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-ask`, speaker: 'driver', text: action.text, lang: state.customerLang } });
+          dispatch({ type: 'SET_SPEAKING', v: true });
+          speak(action.text, state.customerLang, () => dispatch({ type: 'SET_SPEAKING', v: false }));
         }
       } else if (action.kind === 'speak' && action.to === 'customer') {
         dispatch({ type: 'AUTO_FLIP', face: 'customer' });
         dispatch({ type: 'SET_SPEAKING', v: true });
         speak(action.text, speechLang, () => dispatch({ type: 'SET_SPEAKING', v: false }));
       } else if (action.kind === 'speak' && action.to === 'driver') {
-        dispatch({ type: 'AUTO_FLIP', face: 'driver' });
-        dispatch({ type: 'SET_LAYER', status: 'delivered', text: action.text, trace: res.trace });
-        dispatch({ type: 'SET_SPEAKING', v: true });
-        speak(action.text, state.driverLang, () => dispatch({ type: 'SET_SPEAKING', v: false }));
+        if (action.payload?.asking_customer) {
+          dispatch({ type: 'SET_ASKING_CUSTOMER', v: true });
+        } else {
+          dispatch({ type: 'AUTO_FLIP', face: 'driver' });
+          dispatch({ type: 'SET_LAYER', status: 'delivered', text: action.text, trace: res.trace });
+          dispatch({ type: 'SET_SPEAKING', v: true });
+          speak(action.text, state.driverLang, () => dispatch({ type: 'SET_SPEAKING', v: false }));
+        }
       } else if (action.kind === 'noop') {
-        dispatch({ type: 'SET_LAYER', status: 'idle', text: 'Small talk heard — no action needed.', trace: res.trace });
+        if (action.payload?.stub && action.text) {
+          dispatch({ type: 'ADD_BUBBLE', b: { id: `${Date.now()}-stub`, speaker: 'customer', text: action.text, lang: state.customerLang } });
+          dispatch({ type: 'SET_LAYER', status: 'idle', text: action.text, trace: res.trace });
+        } else {
+          dispatch({ type: 'SET_LAYER', status: 'idle', text: 'Small talk heard — no action needed.', trace: res.trace });
+        }
       }
     }
-  }, [state.replayEvents, state.driverPos, state.driverLang]);
+  }, [state.replayEvents, state.driverPos, state.driverLang, state.customerLang]);
 
   const sendUtterance = useCallback(async (text: string, speaker: Face = 'customer') => {
     const speechLang = speaker === 'customer' ? state.customerLang : state.driverLang;
@@ -1159,7 +1478,22 @@ export default function CallPage({
         sheetTab={state.sheetTab}
         dispatch={dispatch}
         demoRunning={state.demoRunning}
+        toastDismissed={state.toastDismissed}
+        hasToast={Boolean(state.lastToast)}
+        driverLang={state.driverLang}
       />
+
+      {/* full-screen map sheet */}
+      {state.mapSheetOpen && state.lastToast && (
+        <MapSheet
+          toast={state.lastToast}
+          pin={state.pin}
+          driverPos={state.driverPos}
+          driverLang={state.driverLang}
+          onClose={() => dispatch({ type: 'CLOSE_MAP_SHEET' })}
+          onUtterance={sendUtterance}
+        />
+      )}
 
       {/* replay bar */}
       <ReplayBar

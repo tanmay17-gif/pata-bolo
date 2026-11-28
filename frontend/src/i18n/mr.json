@@ -81,6 +81,15 @@
     "pause": "थांबवा",
     "replayScrubber": "कॉल रीप्ले टाइमलाइन",
     "driverContactDefault": "ड्रायव्हर रमेश",
-    "customerContact": "ग्राहक आशा"
+    "customerContact": "ग्राहक आशा",
+    "toastDismiss": "ठिकाण मिळाले — उघडण्यासाठी टॅप करा",
+    "toastReceivedBanner": "ड्रायव्हरला ठिकाण मिळाले",
+    "askingCustomer": "ग्राहकाला विचारत आहे",
+    "openInMaps": "Maps मध्ये उघडा",
+    "copyLink": "लिंक कॉपी करा",
+    "guideCustomerStub": "अद्याप उपलब्ध नाही.",
+    "mapSheetTitle": "ग्राहकाचे ठिकाण",
+    "whyThisPin": "हा पिन का",
+    "close": "बंद करा"
   }
 }
