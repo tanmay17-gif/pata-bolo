@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, renderHook } from '@testing-library/react';
 import { useState } from 'react';
 import Tabs from '../pages/call/Tabs';
-import { classifyFix, useReducedMotion } from '../pages/call/hooks';
+import { classifyFix, isBetterFix, useReducedMotion } from '../pages/call/hooks';
 import { confidenceLevel, deriveTimings, formatDigipin } from '../pages/call/format';
 import { requiredSilenceMs } from '../voice/whisper';
 import type { Tab } from '../pages/call/types';
@@ -57,6 +57,15 @@ describe('call helpers', () => {
     expect(classifyFix(400)).toBe('approximate');
     expect(classifyFix(1500)).toBe('off');
     expect(classifyFix(undefined)).toBe('off');
+  });
+
+  it('keeps the sharper phone fix unless it is old or the person really moved', () => {
+    const good = { lat: 19.076, lng: 72.8777, acc: 20 };
+    const vague = { lat: 19.0765, lng: 72.8777, acc: 150 };
+    expect(isBetterFix(good, vague, 1000)).toBe(false);
+    expect(isBetterFix(vague, good, 1000)).toBe(true);
+    expect(isBetterFix(good, vague, 60_000)).toBe(true);
+    expect(isBetterFix(good, { ...vague, lat: 19.09 }, 1000)).toBe(true);
   });
 
   it('formats DIGIPIN 3-3-4 and confidence levels', () => {

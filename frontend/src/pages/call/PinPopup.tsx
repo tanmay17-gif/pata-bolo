@@ -93,7 +93,7 @@ export default function PinPopup({
         <MapPin size={18} strokeWidth={1.75} aria-hidden="true" className="pin-popup-icon" />
         <div className="pin-popup-title">
           <div className="pin-popup-name">{pin.placeName || grouped}</div>
-          {pin.relation && <div className="pin-popup-relation">{pin.relation}</div>}
+          {pin.relation && <div className="pin-popup-relation">{pin.relation.replace(/front_or_opposite/g, 'opposite').replace(/_/g, ' ')}</div>}
         </div>
       </div>
 

@@ -1,12 +1,13 @@
-import { Car, MapPin, Navigation } from 'lucide-react';
+import { Car, MapPin, Navigation, User } from 'lucide-react';
 import type { Lang, Translations } from '../../i18n/translations';
 import type { Guidance, LivePin } from './types';
 import { distanceM, etaMinutes, fmtDistance, LANG_LABELS } from './format';
+import CallTimer from './CallTimer';
 import LangSelect from './LangSelect';
 import MicControl from './MicControl';
 
 export default function DriverCard({
-  t, driverLang, onDriverLang, pin, guide, driverPos, askingCustomer, busy, highlighted,
+  t, driverLang, onDriverLang, pin, guide, driverPos, askingCustomer, busy, sessionKey,
   lastCustomerText, customerLang, onRepeat, onArrived, onDriverSpeech, preferServer, privateOnly, onMicError,
 }: {
   t: Translations['call'];
@@ -17,7 +18,7 @@ export default function DriverCard({
   driverPos: { lat: number; lng: number } | null;
   askingCustomer: boolean;
   busy: boolean;
-  highlighted?: boolean;
+  sessionKey: number;
   lastCustomerText?: string;
   customerLang: Lang;
   onRepeat: () => void;
@@ -34,11 +35,12 @@ export default function DriverCard({
     || (pin?.confirmed ? null : askingCustomer ? t.askingCustomer : null);
 
   return (
-    <section className={`driver-card${highlighted ? ' highlighted' : ''}`} aria-label={t.driver}>
-      <header className="driver-card-head">
-        <div className="driver-card-who">
-          <div className="driver-card-name">{t.customerContact}</div>
-          <div className="driver-card-sub">{t.aiHelping}</div>
+    <section className="driver-card" aria-label={t.driver}>
+      <header className="face-head">
+        <span className="avatar" aria-hidden="true"><User size={22} strokeWidth={1.75} /></span>
+        <div className="face-who">
+          <div className="face-name">{t.customerContact}</div>
+          <div className="face-status"><span className="live-dot" aria-hidden="true" />{t.onCall} · <CallTimer key={sessionKey} /></div>
         </div>
         <LangSelect value={driverLang} onChange={onDriverLang} label={`${t.driver}: language`} dark />
       </header>

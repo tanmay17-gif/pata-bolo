@@ -1,115 +1,55 @@
-/**
- * The AI between the two phones: what it heard, understood, matched, pinned and sent,
- * with real server timings, then what the map learned. Shows only data from the response.
- */
-import type { ReactNode } from 'react';
+/** The layer between the two phones: the current turn as a timeline, with real values only. */
+import { Check, Database, Ear, MapPin, MessageCircleQuestion, ScanSearch, Send, Sparkles } from 'lucide-react';
+import type { LandmarkEstimate } from '../../api';
+import type { Translations } from '../../i18n/translations';
 import type { CallState } from './callReducer';
-import { confidencePercent, fmtDistance, fmtMs } from './format';
+import { buildTimeline, type StepKey } from './timeline';
 
-const SOURCE_LABEL: Record<string, string> = {
-  home_pin: 'Your saved door',
-  community: 'Local landmark',
-  memory: 'Confirmed before',
-  customer_selected: 'Chosen by customer',
-  fixture: 'Demo map data',
+const ICONS: Record<StepKey, typeof Ear> = {
+  heard: Ear, understood: Sparkles, found: ScanSearch, asked: MessageCircleQuestion,
+  pinned: MapPin, sent: Send, learned: Database,
 };
 
-function sourceLabel(source?: string): string {
-  return SOURCE_LABEL[source ?? ''] ?? 'OpenStreetMap';
-}
-
-interface TraceData {
-  landmarks?: Array<{ text?: string; relation?: string }>;
-  confidence_parts?: { identity: number; margin: number; plausibility: number; agreement: number };
-}
-
-function Step({ title, ms, done, children }: { title: string; ms?: number; done: boolean; children?: ReactNode }) {
-  return (
-    <li className={`ai-step${done ? ' done' : ''}`}>
-      <div className="ai-step-head">
-        <span>{title}</span>
-        {ms != null && <span className="ai-ms">{fmtMs(ms)}</span>}
-      </div>
-      <div className="ai-step-body">{children ?? '—'}</div>
-    </li>
-  );
-}
-
-export default function AiLayer({ state, onForget }: { state: CallState; onForget?: () => void }) {
-  const resolving = state.phase === 'resolving';
-  const trace = resolving ? [] : state.trace;
-  const data = (step: string) => trace.find(r => r.step === step)?.data as TraceData | undefined;
-  const heard = state.bubbles.filter(b => b.speaker !== 'assistant').slice(-1)[0];
-  const landmarks = data('landmarks')?.landmarks ?? [];
-  const matches = trace.length ? state.candidates.slice(0, 4) : [];
-  const parts = data('final_pin')?.confidence_parts;
-  const pin = resolving ? null : state.pin;
-  const sent = Boolean(pin?.confirmed);
+export default function AiLayer({
+  state, t, onForget, onFocus,
+}: {
+  state: CallState;
+  t: Translations['call'];
+  onForget?: () => void;
+  onFocus: (lat: number, lng: number) => void;
+}) {
+  const lines = buildTimeline(state, t);
+  const estimate: LandmarkEstimate | undefined = state.landmarkEstimates.slice(-1)[0];
 
   return (
-    <section className="ai-layer" aria-label="What the AI is doing">
-      <h2 className="ai-title">Pata Bolo AI</h2>
-      <ol className="ai-steps">
-        <Step title="Heard" done={Boolean(heard)}>
-          {heard ? <q lang={heard.lang}>{heard.text}</q> : 'Waiting for someone to speak'}
-        </Step>
-        <Step title="Understood" ms={state.timings?.intent} done={landmarks.length > 0}>
-          {landmarks.length > 0 ? (
-            <span className="ai-chips">
-              {landmarks.map((l, i) => (
-                <span className="ai-chip" key={`${l.text}-${i}`}>{l.text} · {(l.relation ?? 'near').replace(/_/g, ' ')}</span>
-              ))}
-            </span>
-          ) : undefined}
-        </Step>
-        <Step title="Matched" ms={state.timings?.resolve} done={matches.length > 0}>
-          {matches.length > 0 ? (
-            <ul className="ai-matches">
-              {matches.map((c, i) => (
-                <li className="ai-match" key={`${c.name}-${c.lat}-${i}`}>
-                  <span>{c.name}</span>
-                  <span className="ai-source">{sourceLabel(c.source)}</span>
-                  <span className="ai-score">{Math.round(c.score * 100)}%{fmtDistance(c.distance_m) ? ` · ${fmtDistance(c.distance_m)}` : ''}</span>
-                </li>
-              ))}
-            </ul>
-          ) : trace.length > 0 ? 'No matching place found' : undefined}
-        </Step>
-        <Step title="Pinned" done={Boolean(pin)}>
-          {pin ? (
-            <>
-              <div>{pin.placeName ?? pin.digipin}{pin.confidence != null && ` · ${confidencePercent(pin.confidence)}% sure`}</div>
-              {parts && (
-                <div className="ai-ms">
-                  Name {Math.round(parts.identity * 100)}% · Rivals {Math.round(parts.margin * 100)}% · Fits your location {Math.round(parts.plausibility * 100)}%
+    <section className="ai-layer" aria-label={t.layerTitle}>
+      <header className="ai-head">
+        <h2>{t.layerTitle}</h2>
+        <p>{t.layerSub}</p>
+      </header>
+      <ol className="timeline">
+        {lines.map(line => {
+          const Icon = line.status === 'done' ? Check : ICONS[line.key];
+          return (
+            <li key={line.key} className={`line line-${line.status}`} data-step={line.key}>
+              <span className="line-icon" aria-hidden="true"><Icon size={16} strokeWidth={2} /></span>
+              <div className="line-body">
+                <div className="line-label">
+                  <span>{line.label}</span>
+                  {line.detail && <span className="line-detail">{line.detail}</span>}
                 </div>
-              )}
-            </>
-          ) : state.phase === 'asking' ? 'Asking the customer to choose' : undefined}
-        </Step>
-        <Step title="Sent to driver" ms={state.timings?.total} done={sent}>
-          {sent ? 'Driver has the pin' : pin ? 'Waiting for the customer to confirm' : undefined}
-        </Step>
+                {line.text && <p className="line-text" lang={line.lang}>{line.text}</p>}
+                {line.source && <span className={`source source-${line.source.kind}`}>{line.source.label}</span>}
+                {line.key === 'learned' && estimate && (
+                  <button type="button" className="link-btn" onClick={() => onFocus(estimate.lat, estimate.lng)}>{t.showOnMap}</button>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ol>
-
-      <div className="ai-learned">
-        <h3 className="ai-title">What the map learned</h3>
-        {state.learned.length === 0 ? (
-          <p>Nothing yet. Confirming your door or the driver arriving teaches it.</p>
-        ) : (
-          <ul>
-            {state.learned.map((l, i) => (
-              <li key={`${l.name}-${i}`}>
-                {l.kind === 'home'
-                  ? `Your door saved, private to you (${l.confirmations}×)`
-                  : `${l.name}: ${l.confirmations} report${l.confirmations === 1 ? '' : 's'}, ${l.status === 'trusted' ? 'now shared with other callers' : 'only you see it until confirmed'}`}
-              </li>
-            ))}
-          </ul>
-        )}
-        {state.learnNote && <p role="status">{state.learnNote}</p>}
-        {onForget && <button type="button" className="btn-quiet ai-forget" onClick={onForget}>Delete my saved data</button>}
-      </div>
+      {state.learnNote && <p className="ai-note">{state.learnNote}</p>}
+      {onForget && <button type="button" className="link-btn ai-forget" onClick={onForget}>{t.forgetData}</button>}
     </section>
   );
 }

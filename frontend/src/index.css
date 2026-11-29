@@ -731,3 +731,24 @@ h3 { font-size: var(--text-md);  font-weight: 600; }
 @media print {
   .bottom-nav, .app-header { display: none; }
 }
+
+/* ── Redesign: shared shell for the non-call screens ────────────────────── */
+.app-header { position: sticky; top: 0; z-index: var(--z-nav); gap: var(--sp-2); }
+.wordmark { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; color: var(--ink); letter-spacing: -0.02em; }
+.wordmark:hover { text-decoration: none; }
+.wordmark-mark { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; background: var(--accent); color: #fff; }
+@media (max-width: 439px) { .wordmark-text { display: none; } }
+
+.btn { border-radius: var(--r-full); transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast), box-shadow var(--dur-fast); }
+.btn:not(:disabled):hover { transform: translateY(-1px); }
+.btn:not(:disabled):active { transform: translateY(0) scale(0.99); }
+.card { border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+.lang-seg { border-radius: var(--r-full); overflow: hidden; }
+.settings-sheet { border-radius: var(--r-xl) var(--r-xl) 0 0; }
+
+@media (min-width: 720px) {
+  .page-shell:not(.page-shell-call) { max-width: 640px; border-inline: 1px solid var(--border); box-shadow: var(--shadow-md); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:not(:disabled):hover, .btn:not(:disabled):active { transform: none; }
+}

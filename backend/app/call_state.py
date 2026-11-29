@@ -42,6 +42,12 @@ class CallState:
     caller_hash: Optional[str] = None
     home_pin: Optional[dict[str, Any]] = None
     learn_landmarks: list[dict[str, Any]] = field(default_factory=list)
+    # A relation estimate is saved separately from the private door pin.  It is
+    # only retained for this call so a following "no" can retract that report.
+    landmark_estimates: list[dict[str, Any]] = field(default_factory=list)
+    voice_guide: Optional[dict[str, Any]] = None
+    # The spot the customer pointed out on the map, trusted over the phone's rough fix.
+    manual_fix: Optional[dict[str, Any]] = None
     learned: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)
     created_at: float = field(default_factory=time.time)
@@ -85,6 +91,8 @@ class CallState:
             "driver_pos": self.driver_pos,
             "guide_pending": self.guide_pending,
             "learned": self.learned[-10:],
+            "landmark_estimates": self.landmark_estimates[-10:],
+            "voice_guide": self.voice_guide is not None,
             "home_saved": self.home_pin is not None,
             "events": self.events[-50:],
             "created_at": self.created_at,

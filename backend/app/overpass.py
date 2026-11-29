@@ -442,6 +442,25 @@ def _dedupe_osm_elements(elements: list[dict]) -> list[dict]:
     return list(deduped.values())
 
 
+def _candidate_lat_lng(elem: dict) -> Optional[tuple[float, float]]:
+    """Return a stable centre for OSM node, area, or geometry records."""
+    if "center" in elem:
+        return elem["center"]["lat"], elem["center"]["lon"]
+    if "lat" in elem and "lon" in elem:
+        return elem["lat"], elem["lon"]
+    points = [
+        (float(point["lat"]), float(point["lon"]))
+        for point in (elem.get("geometry") or [])
+        if "lat" in point and "lon" in point
+    ]
+    if points:
+        return (
+            sum(point[0] for point in points) / len(points),
+            sum(point[1] for point in points) / len(points),
+        )
+    return None
+
+
 async def geocode_area(
     area_hint: str,
     trace: Optional[list[dict[str, Any]]] = None,

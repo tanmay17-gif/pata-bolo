@@ -90,20 +90,23 @@ The rule parser covers all 8 intents (`LOCATE_CUSTOMER`, `ASK_LOCATION`, `ASK_DI
 **D24: Template translation — no MT API**
 Driver instructions are generated from landmark-annotated step templates in `hi/en/mr/ta`. No free-text machine translation API is used, keeping output predictable and avoiding cloud dependency.
 
-**D25: Auto-follow 1.2s dwell**
-Auto-follow flips the card to whoever the layer is currently serving. A 1.2-second minimum dwell prevents rapid successive flips. A manual flip disables auto-follow until the user taps `"Turn back on"`.
+**D25: Responsive shared call view**
+The retired flip-card presentation has been superseded by a shared desktop view and responsive Call / AI / Driver tabs. This keeps both callers, the map, and the active reasoning stage inspectable without waiting for an animation.
 
 **D26: Call state in-memory, 30-min TTL, no transcripts logged**
 Call state (`call_id` → languages, active pin, action history) is stored in-process memory with a 30-minute TTL. Transcripts and coordinates are never persisted or logged.
 
-**D27: Vitest@2 for flip state machine unit tests**
-Vitest v2 is used because the project builds on `vite@5.4` (Vitest v5+ requires Vite 6+). The flip and auto-follow state machine logic is tested with fake timers in `frontend/src/__tests__/flipMachine.test.ts`.
+**D27: Vitest@2 for call UI tests**
+Vitest v2 is used because the project builds on `vite@5.4` (Vitest v5+ requires Vite 6+). Reducer, API, popup, and call-page behaviour are covered in the frontend test suite.
 
 **D28: Pitch mode via `?pitch=1`**
 Pitch mode hides the top bar chrome, keeps the simulated call notice visible, shows a single `"Start demo"` CTA, and requests a screen wake lock via `navigator.wakeLock.request('screen')`.
 
 **D29: `notify` action kind and confidence gate**
 When `LOCATE_CUSTOMER` resolves with green confidence (`status == "ok"`), the layer marks `pin_confirmed = True` and emits a `notify` action addressed only to `driver` (carrying title, landmark body, distance, coordinates, radius, DIGIPIN, confidence, and driver link), while the customer receives only `show` ("Sent to driver"). Low-confidence, ambiguous, or teach results stay on the customer face via `ask` and never emit `notify`. `GUIDE_CUSTOMER` is a stub returning `"Not available yet."` without routing the customer.
+
+**D30: Relation estimates stay distinct from private doors**
+An unmapped landmark may be estimated from the caller's live fix, nearby road geometry, relation phrase, or optional compass heading. Its stored uncertainty combines GPS and relation uncertainty. The estimate is a community observation that the reporting caller can retract; the customer's door pin is never substituted with that estimate and remains private.
 
 ---
 

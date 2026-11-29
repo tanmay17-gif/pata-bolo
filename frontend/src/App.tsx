@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, Link } from 'react-router-dom';
-import { Settings, AlertTriangle } from 'lucide-react';
+import { Settings, AlertTriangle, Navigation } from 'lucide-react';
 
 import DriverPage from './pages/Driver';
 import MemoryPage from './pages/Memory';
@@ -12,7 +12,7 @@ import './styles/call.css';
 
 import { TRANSLATIONS, LANG_NAMES, type Lang } from './i18n/translations';
 import { api, type ConfigResponse } from './api';
-import { getLastTtsLatencyMs } from './voice/tts';
+import { getLastTtsLatencyMs, setServerTtsAvailability } from './voice/tts';
 
 export const LangContext = React.createContext<{
   lang: Lang;
@@ -225,7 +225,10 @@ function AppHeader({
 
   return (
     <header className="app-header">
-      <span className="wordmark" aria-label="Pata Bolo">Pata Bolo</span>
+      <Link to="/" className="wordmark" aria-label="Pata Bolo, back to the call">
+        <span className="wordmark-mark" aria-hidden="true"><Navigation size={18} strokeWidth={2} /></span>
+        <span className="wordmark-text">Pata Bolo</span>
+      </Link>
 
       <div className="header-actions">
         <div className="lang-seg" role="group" aria-label="Language">
@@ -343,7 +346,10 @@ export default function App() {
         if (cfg.demo) setDemoData(true);
       })
       .catch(() => {});
-    api.models().then(setModelStates).catch(() => {});
+    api.models().then(models => {
+      setModelStates(models);
+      setServerTtsAvailability(models);
+    }).catch(() => {});
   }, []);
 
   const t = TRANSLATIONS[lang];

@@ -19,6 +19,12 @@ interface DriverGPS {
   acc: number;
 }
 
+/** On the driver's own page a new instruction replaces the old one instead of queueing. */
+function sayNow(text: string, lang: Lang, onEnd?: () => void, rate?: number): void {
+  cancelTTS();
+  void speak(text, lang, onEnd, rate);
+}
+
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371000;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -107,7 +113,7 @@ export default function DriverPage() {
       setArrived(true);
       const arrivedText = steps[steps.length - 1]?.text || t.arrived;
       setDisplayText(arrivedText);
-      speak(arrivedText, driverLang);
+      sayNow(arrivedText, driverLang);
       return;
     }
 
@@ -123,7 +129,7 @@ export default function DriverPage() {
     if (!started || !steps[currentStep]) return;
     const text = steps[currentStep].text;
     setDisplayText(text);
-    speak(text, driverLang);
+    sayNow(text, driverLang);
   }, [currentStep, started, driverLang, steps]);
 
   const handleToggleSimulate = () => {
@@ -164,7 +170,7 @@ export default function DriverPage() {
 
   const handleRepeat = useCallback(() => {
     const text = displayText || steps[currentStep]?.text;
-    if (text) speak(text, driverLang, undefined, 0.8);
+    if (text) sayNow(text, driverLang, undefined, 0.8);
   }, [displayText, steps, currentStep, driverLang]);
 
   const handleRephrase = useCallback(() => {
@@ -172,12 +178,12 @@ export default function DriverPage() {
     if (!step) return;
     const alt = step.alt_text && step.alt_text !== displayText ? step.alt_text : step.text;
     setDisplayText(alt);
-    speak(alt, driverLang, undefined, 0.78);
+    sayNow(alt, driverLang, undefined, 0.78);
   }, [steps, currentStep, displayText, driverLang]);
 
   const handleArrived = useCallback(async () => {
     setArrived(true);
-    speak(t.arrived, driverLang);
+    sayNow(t.arrived, driverLang);
     if (pin && digipin) {
       const aliases = customerPhrase ? [{ text: customerPhrase, lang: driverLang }] : [];
       await api.arrived({ digipin, lat: pin.lat, lng: pin.lng, aliases }).catch(() => {});
@@ -204,7 +210,7 @@ export default function DriverPage() {
         else if (intent === 'distance') {
           if (pin && driverGps) {
             const d = Math.round(haversineMeters(driverGps.lat, driverGps.lng, pin.lat, pin.lng));
-            speak(`${d} meter`, driverLang);
+            sayNow(`${d} meter`, driverLang);
           }
         } else if (intent === 'pause') {
           cancelTTS();

@@ -1,4 +1,6 @@
-import type { CallAlternative, CallTimings, CallTraceStep, CallUtteranceResponse, GPS } from '../../api';
+import type {
+  CallAlternative, CallTimings, CallTraceStep, CallUtteranceResponse, CommunityLandmark, GPS, LandmarkEstimate,
+} from '../../api';
 import type { Lang } from '../../i18n/translations';
 
 /** The two people on the simulated call. */
@@ -71,3 +73,4 @@ export interface ReplayEvent {
 }
 
 export type { CallAlternative, CallTimings, CallTraceStep, GPS };
+export type { CommunityLandmark, LandmarkEstimate };

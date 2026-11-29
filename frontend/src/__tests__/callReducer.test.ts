@@ -31,6 +31,9 @@ describe('tab / auto-follow state machine', () => {
     const s0 = base({ lastDwellAt: 10_000 });
     const s = callReducer(s0, { type: 'AUTO_FOCUS', party: 'driver', now: 10_500 });
     expect(s.tab).toBe('call');
+    expect(s.pendingTab).toBe('driver'); // remembered, so the flip is not lost
+    const back = callReducer(s, { type: 'AUTO_FOCUS', party: 'customer', now: 10_600 });
+    expect(back.pendingTab).toBeNull();
   });
 
   it('respects the 1.2 s dwell: allowed after the dwell', () => {

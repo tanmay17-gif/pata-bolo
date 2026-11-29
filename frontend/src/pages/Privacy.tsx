@@ -28,7 +28,7 @@ const PRIVACY_COPY: Record<Lang, {
       },
       {
         heading: 'Saved door and local landmarks (calls)',
-        body: 'When you confirm your door on a call, or the driver arrives, your door is saved privately under an anonymous device code, and shop names you mentioned are saved at that position. Other callers see such a name only after a driver arrives there or two callers report it. Remove it all with “Delete my saved data” on the call screen.',
+        body: 'Your door is saved only if you ask for it, by saying “save this as my door” or tapping that button. It is private to you, under an anonymous device code. Rides and pickups save no door. Shop or building names you mention are saved at that position; other callers see such a name only after a driver arrives there or two callers report it. Remove it all with “Delete my saved data” on the call screen.',
       },
       {
         heading: 'Private speech mode',
@@ -55,7 +55,7 @@ const PRIVACY_COPY: Record<Lang, {
       },
       {
         heading: 'सहेजा गया दरवाज़ा और लोकल लैंडमार्क (कॉल)',
-        body: 'कॉल पर आपके पुष्टि करने या ड्राइवर के पहुँचने पर आपका दरवाज़ा एक गुमनाम डिवाइस कोड के साथ निजी रूप से सहेजा जाता है, और आपके बताए दुकान के नाम उसी स्थान पर। दूसरे कॉलर को नाम तभी दिखता है जब ड्राइवर वहाँ पहुँचे या दो कॉलर बताएँ। कॉल स्क्रीन पर “Delete my saved data” से सब हटाएँ।',
+        body: 'आपका दरवाज़ा तभी सहेजा जाता है जब आप खुद कहें “इसे मेरे घर के रूप में सेव करो” या वह बटन दबाएँ। यह सिर्फ़ आपको दिखता है, एक गुमनाम डिवाइस कोड के साथ। राइड या पिकअप में कोई दरवाज़ा सेव नहीं होता। आपके बताए दुकान या इमारत के नाम उसी स्थान पर सहेजे जाते हैं; दूसरे कॉलर को नाम तभी दिखता है जब ड्राइवर वहाँ पहुँचे या दो कॉलर बताएँ। कॉल स्क्रीन पर “Delete my saved data” से सब हटाएँ।',
       },
       {
         heading: 'प्राइवेट स्पीच मोड',
@@ -82,7 +82,7 @@ const PRIVACY_COPY: Record<Lang, {
       },
       {
         heading: 'जतन केलेले दार आणि स्थानिक खुणा (कॉल)',
-        body: 'कॉलवर तुम्ही पुष्टी केल्यावर किंवा ड्रायव्हर पोहोचल्यावर तुमचे दार निनावी डिव्हाइस कोडसह खाजगीरित्या जतन होते, आणि तुम्ही सांगितलेली दुकानांची नावे त्याच जागी. ड्रायव्हर तिथे पोहोचल्यावर किंवा दोन कॉलरनी सांगितल्यावरच इतरांना नाव दिसते. कॉल स्क्रीनवरील “Delete my saved data” ने सर्व काढा.',
+        body: 'तुम्ही “हे माझे घर म्हणून जतन करा” असे सांगितले किंवा ते बटण दाबले तरच तुमचे दार जतन होते. ते निनावी डिव्हाइस कोडसह फक्त तुम्हालाच दिसते. राईड किंवा पिकअपमध्ये कोणतेही दार जतन होत नाही. तुम्ही सांगितलेली दुकान किंवा इमारतीची नावे त्याच जागी जतन होतात; ड्रायव्हर तिथे पोहोचल्यावर किंवा दोन कॉलरनी सांगितल्यावरच इतरांना नाव दिसते. कॉल स्क्रीनवरील “Delete my saved data” ने सर्व काढा.',
       },
       {
         heading: 'खाजगी आवाज मोड',
@@ -109,7 +109,7 @@ const PRIVACY_COPY: Record<Lang, {
       },
       {
         heading: 'சேமித்த வாசல் மற்றும் உள்ளூர் அடையாளங்கள் (அழைப்பு)',
-        body: 'அழைப்பில் நீங்கள் உறுதிசெய்தால் அல்லது ஓட்டுநர் வந்தால், உங்கள் வாசல் அநாமதேய சாதனக் குறியீட்டில் தனிப்பட்ட முறையில் சேமிக்கப்படும்; நீங்கள் சொன்ன கடைப் பெயர்கள் அந்த இடத்தில் சேமிக்கப்படும். ஓட்டுநர் அங்கு வந்த பிறகு அல்லது இருவர் தெரிவித்த பிறகே மற்றவர்களுக்குத் தெரியும். அழைப்புத் திரையில் “Delete my saved data” மூலம் அனைத்தையும் நீக்கலாம்.',
+        body: '“இதை என் வீடாக சேமி” என்று நீங்கள் சொன்னால் அல்லது அந்தப் பொத்தானை அழுத்தினால் மட்டுமே உங்கள் வாசல் சேமிக்கப்படும். அது அநாமதேய சாதனக் குறியீட்டில் உங்களுக்கு மட்டுமே தெரியும். சவாரி, பிக்அப் அழைப்புகளில் வாசல் சேமிக்கப்படாது. நீங்கள் சொன்ன கடை அல்லது கட்டடப் பெயர்கள் அந்த இடத்தில் சேமிக்கப்படும்; ஓட்டுநர் அங்கு வந்த பிறகு அல்லது இருவர் தெரிவித்த பிறகே மற்றவர்களுக்குத் தெரியும். அழைப்புத் திரையில் “Delete my saved data” மூலம் அனைத்தையும் நீக்கலாம்.',
       },
       {
         heading: 'தனிப்பட்ட பேச்சு முறை',

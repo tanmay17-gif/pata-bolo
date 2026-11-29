@@ -1,42 +1,26 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { AlertTriangle, LocateFixed, LocateOff, MapPin, Play, RotateCcw, Settings } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { AlertTriangle, LocateFixed, LocateOff, MapPin, Navigation, Play, RotateCcw, Settings } from 'lucide-react';
 import type { Translations } from '../../i18n/translations';
 import type { GpsQuality } from './hooks';
-import { fmtTimer } from './format';
-
-function CallTimer() {
-  const [sec, setSec] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setSec(s => s + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return (
-    <span className="call-timer" role="timer" aria-label={`Call duration ${fmtTimer(sec)}`}>
-      {fmtTimer(sec)}
-    </span>
-  );
-}
 
 export function GpsChip({ quality, t }: { quality: GpsQuality; t: Translations['call'] }) {
   const text = quality === 'precise' ? t.locationPrecise : quality === 'approximate' ? t.locationApproximate : t.locationOff;
   return (
-    <span className={`gps-chip gps-${quality}`}>
+    <span className={`gps-chip gps-${quality}`} title={text}>
       {quality === 'off' ? <LocateOff size={14} strokeWidth={1.75} aria-hidden="true" /> : <LocateFixed size={14} strokeWidth={1.75} aria-hidden="true" />}
-      {text}
+      <span className="gps-text">{text}</span>
     </span>
   );
 }
 
 export default function CallHeader({
-  t, pitchMode, sessionKey, gpsQuality, autoFollow, onAutoFollowOn, demoRunning, busy,
-  onRunDemo, onNewCall, onOpenMemory, onSOS, onOpenSettings, traceButton,
+  t, notice, pitchMode, gpsQuality, demoRunning, busy,
+  onRunDemo, onNewCall, onOpenMemory, onSOS, onOpenSettings,
 }: {
   t: Translations['call'];
+  notice: ReactNode;
   pitchMode: boolean;
-  sessionKey: number;
   gpsQuality: GpsQuality;
-  autoFollow: boolean;
-  onAutoFollowOn: () => void;
   demoRunning: boolean;
   busy: boolean;
   onRunDemo: () => void;
@@ -44,49 +28,33 @@ export default function CallHeader({
   onOpenMemory?: () => void;
   onSOS?: () => void;
   onOpenSettings?: () => void;
-  traceButton?: ReactNode;
 }) {
+  const actions = [
+    { label: t.newCall, Icon: RotateCcw, onClick: onNewCall, show: true },
+    { label: 'Saved landmarks', Icon: MapPin, onClick: onOpenMemory, show: Boolean(onOpenMemory) },
+    { label: 'Emergency SOS', Icon: AlertTriangle, onClick: onSOS, show: Boolean(onSOS), sos: true },
+    { label: 'Settings', Icon: Settings, onClick: onOpenSettings, show: Boolean(onOpenSettings) },
+  ];
   return (
     <header className="call-header">
       <div className="call-header-main">
-        <span className="call-brand">Pata Bolo</span>
-        <CallTimer key={sessionKey} />
+        <span className="call-brand">
+          <span className="call-brand-mark" aria-hidden="true"><Navigation size={16} strokeWidth={2.25} /></span>
+          <span className="call-brand-name">Pata Bolo</span>
+        </span>
         <GpsChip quality={gpsQuality} t={t} />
-        {!autoFollow && !pitchMode && (
-          <span className="call-autofollow-off">
-            <span>{t.autoFollowOff}</span>
-            <button type="button" className="btn-quiet" onClick={onAutoFollowOn}>{t.autoFollowOn}</button>
-          </span>
-        )}
       </div>
+      {notice}
       <div className="call-header-actions">
-        {traceButton}
-        <button type="button" className="btn btn-primary call-demo-btn" onClick={onRunDemo} disabled={demoRunning || busy}>
-          <Play size={16} strokeWidth={1.75} aria-hidden="true" />
-          {pitchMode ? t.startDemo : t.runDemo}
+        <button type="button" className="demo-btn" onClick={onRunDemo} disabled={demoRunning || busy}>
+          <Play size={15} strokeWidth={2} aria-hidden="true" />
+          <span className="demo-text">{pitchMode ? t.startDemo : t.runDemo}</span>
         </button>
-        {!pitchMode && (
-          <>
-            <button type="button" className="icon-btn" onClick={onNewCall} aria-label={t.newCall} title={t.newCall}>
-              <RotateCcw size={18} strokeWidth={1.75} aria-hidden="true" />
-            </button>
-            {onOpenMemory && (
-              <button type="button" className="icon-btn" onClick={onOpenMemory} aria-label="Saved landmarks" title="Saved landmarks">
-                <MapPin size={18} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            )}
-            {onSOS && (
-              <button type="button" className="icon-btn icon-btn-sos" onClick={onSOS} aria-label="Emergency SOS" title="Emergency SOS">
-                <AlertTriangle size={18} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            )}
-            {onOpenSettings && (
-              <button type="button" className="icon-btn" onClick={onOpenSettings} aria-label="Settings" title="Settings">
-                <Settings size={18} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            )}
-          </>
-        )}
+        {!pitchMode && actions.filter(a => a.show).map(({ label, Icon, onClick, sos }) => (
+          <button key={label} type="button" className={`icon-btn${sos ? ' icon-btn-sos' : ''}`} onClick={onClick} aria-label={label} title={label}>
+            <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        ))}
       </div>
     </header>
   );

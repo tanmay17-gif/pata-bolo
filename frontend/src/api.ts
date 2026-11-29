@@ -4,6 +4,7 @@ export interface GPS {
   lat: number;
   lng: number;
   acc: number;
+  heading_deg?: number | null;
 }
 
 export interface ResolveRequest {
@@ -110,6 +111,28 @@ export interface LearnedItem {
   status: string;
 }
 
+export interface LandmarkEstimate {
+  id?: number | null;
+  name: string;
+  lat: number;
+  lng: number;
+  radius_m: number;
+  method: 'road' | 'compass' | 'at_customer';
+  relation: string;
+  status?: string;
+  confirmations?: number;
+}
+
+export interface CommunityLandmark {
+  id: number;
+  name: string;
+  lat: number;
+  lng: number;
+  sigma_m: number;
+  status: string;
+  confirmations: number;
+}
+
 export interface CallTimings {
   intent?: number;
   resolve?: number;
@@ -126,6 +149,7 @@ export interface CallUtteranceRequest {
   selected_name?: string | null;
   selected_source?: 'drag' | 'option';
   area_hint?: string;
+  heading_deg?: number;
   use_fixture?: boolean;
 }
 
@@ -164,6 +188,10 @@ export interface CallUtteranceResponse {
   timings_ms?: CallTimings;
   learned?: LearnedItem[];
   home_saved?: boolean;
+  /** True while the AI waits for "front, left or right?". */
+  voice_guide?: boolean;
+  landmark_removed?: boolean;
+  landmark_estimate?: LandmarkEstimate | null;
 }
 
 export interface CallScriptScene {
@@ -316,6 +344,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ customer_lang, driver_lang, gps: gps ?? null, ...(callerToken ? { caller_token: callerToken } : {}) }),
     }, opts),
+
+  callLandmarks: (callId: string, opts?: FetchOptions) =>
+    apiFetch<{ landmarks: CommunityLandmark[] }>(
+      `/api/call/${encodeURIComponent(callId)}/landmarks`, undefined, opts,
+    ),
 
   forgetMe: (callerToken: string) =>
     apiFetch<{ ok: boolean }>('/api/me', { method: 'DELETE', headers: { 'X-Caller-Token': callerToken } }),

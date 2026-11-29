@@ -4,17 +4,33 @@
 
 :root {
   /* ── Colours ─────────────────────────────────────────── */
-  --bg:        #F6F7F9;   /* neutral cool background */
+  --bg:        #F5F5F7;   /* neutral cool background */
   --surface:   #FFFFFF;   /* card/sheet surface */
-  --ink:       #0E1116;   /* primary text */
-  --muted:     #566070;   /* secondary text */
-  --border:    #E3E6EB;   /* dividers, card borders */
+  --ink:       #1D1D1F;   /* primary text */
+  --muted:     #5E5E66;   /* secondary text */
+  --border:    #E3E3E8;   /* dividers, card borders */
   --accent:    #C2410C;   /* ONE accent (orange-red) */
   --accent-dk: #9A3412;   /* accent hover */
   --red:       #DC2626;   /* emergency ONLY */
   --red-bg:    #FEF2F2;
   --green:     #16A34A;
   --amber:     #B45309;
+  --source-osm: #2563EB;
+  --source-community: #15803D;
+  --source-saved: #C2410C;
+  --source-estimated: #B45309;
+
+  --surface-2: #F5F5F7;  /* quiet inset surface */
+  --accent-soft: #FDF0E8; /* accent tint */
+
+  --fill: #E9E9EE;                       /* quiet control fill */
+  --glass: rgba(255, 255, 255, 0.82);    /* translucent material */
+  --dark: #111113;                       /* driver face */
+  --dark-fill: #1E1E22;
+  --dark-line: #303036;
+  --dark-ink: #F5F5F7;
+  --dark-muted: #A1A1AA;
+  --focus: #0A84FF;
 
   /* ── Type scale ──────────────────────────────────────── */
   --text-xs:  12px;
@@ -37,15 +53,15 @@
   --sp-10: 40px;
 
   /* ── Radius ──────────────────────────────────────────── */
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 24px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
   --r-full: 9999px;
 
   /* ── Shadow ──────────────────────────────────────────── */
-  --shadow-sm: 0 1px 3px rgba(14,17,22,0.08);
-  --shadow-md: 0 4px 16px rgba(14,17,22,0.10);
+  --shadow-sm: 0 1px 2px rgba(12,18,32,0.06), 0 1px 3px rgba(12,18,32,0.05);
+  --shadow-md: 0 2px 4px rgba(12,18,32,0.05), 0 12px 32px rgba(12,18,32,0.10);
 
   /* ── Motion ──────────────────────────────────────────── */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -56,6 +72,10 @@
   --z-nav:    100;
   --z-sheet:  200;
   --z-toast:  300;
+  /* Call page, low to high */
+  --z-stage:  1;
+  --z-bar:    10;
+  --z-call-sheet: 40;
 }
 
 @media (prefers-reduced-motion: reduce) {

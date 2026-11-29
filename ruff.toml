@@ -1,0 +1,8 @@
+target-version = "py39"
+
+[lint]
+# Keep the CI lint aligned with the Python 3.9 local development target.
+# Optional typing-upgrade rules would incorrectly recommend syntax unavailable
+# to the local runtime.
+select = ["E", "F"]
+ignore = ["E501", "E402", "E741", "F401", "F841"]

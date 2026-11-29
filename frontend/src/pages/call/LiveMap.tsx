@@ -9,13 +9,15 @@ import L from 'leaflet';
 import { MapPin, X } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import type { CallAlternative, GPS } from '../../api';
-import type { ConstraintPoint, LivePin } from './types';
+import type { CommunityLandmark, ConstraintPoint, LandmarkEstimate, LivePin } from './types';
 
 export interface LiveMapProps {
   provisional: GPS | null;
   pin: LivePin | null;
   alternatives: CallAlternative[];
   constraints?: ConstraintPoint[];
+  communityLandmarks?: CommunityLandmark[];
+  landmarkEstimates?: LandmarkEstimate[];
   driverPos: { lat: number; lng: number } | null;
   routeCoords?: Array<[number, number]>;
   onDriverDrag?: (lat: number, lng: number) => void;
@@ -36,6 +38,8 @@ export interface LiveMapProps {
   label?: string;
   emptyText?: string;
   closeLabel?: string;
+  legend?: ReactNode;
+  focusPoint?: { lat: number; lng: number; key: number } | null;
 }
 
 const INDIA_CENTER: [number, number] = [20.5937, 78.9629];
@@ -48,9 +52,9 @@ const DRIVER_ICON_HTML = '<div class="pb-driver-marker"><svg width="16" height="
 
 export default function LiveMap(props: LiveMapProps) {
   const {
-    provisional, pin, alternatives, constraints = [], driverPos, routeCoords,
+    provisional, pin, alternatives, constraints = [], communityLandmarks = [], landmarkEstimates = [], driverPos, routeCoords,
     popup, popupOpen, docked = false, reducedMotion = false, resizeKey, pickMode = false,
-    label = 'Live map', emptyText, closeLabel = 'Close',
+    label = 'Live map', emptyText, closeLabel = 'Close', focusPoint, legend,
   } = props;
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -60,6 +64,8 @@ export default function LiveMap(props: LiveMapProps) {
   const circleRef = useRef<L.Circle | null>(null);
   const altLayerRef = useRef<L.LayerGroup | null>(null);
   const constraintLayerRef = useRef<L.LayerGroup | null>(null);
+  const communityLayerRef = useRef<L.LayerGroup | null>(null);
+  const estimateLayerRef = useRef<L.LayerGroup | null>(null);
   const driverRef = useRef<L.Marker | null>(null);
   const routeRef = useRef<L.Polyline | null>(null);
   const popupRef = useRef<L.Popup | null>(null);
@@ -82,13 +88,15 @@ export default function LiveMap(props: LiveMapProps) {
     }).addTo(map);
     altLayerRef.current = L.layerGroup().addTo(map);
     constraintLayerRef.current = L.layerGroup().addTo(map);
+    communityLayerRef.current = L.layerGroup().addTo(map);
+    estimateLayerRef.current = L.layerGroup().addTo(map);
     map.on('click', (e: L.LeafletMouseEvent) => {
       if (cb.current.pickMode) cb.current.onMapClick?.(e.latlng.lat, e.latlng.lng);
     });
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+      ro = new ResizeObserver(() => map.invalidateSize());
       ro.observe(el);
     }
     return () => {
@@ -105,7 +113,7 @@ export default function LiveMap(props: LiveMapProps) {
   }, []);
 
   useEffect(() => {
-    mapRef.current?.invalidateSize({ pan: false });
+    mapRef.current?.invalidateSize();
   }, [resizeKey]);
 
   const flyingRef = useRef(false);
@@ -122,6 +130,11 @@ export default function LiveMap(props: LiveMapProps) {
     map.once('moveend', () => { flyingRef.current = false; onDone?.(); });
     map.flyTo([lat, lng], target, { duration: 0.6 });
   };
+
+  useEffect(() => {
+    if (focusPoint) flyTo(focusPoint.lat, focusPoint.lng, 18);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusPoint?.key]);
 
   // ── Provisional (pulsing best guess while resolving) ────────────────────
   useEffect(() => {
@@ -172,6 +185,7 @@ export default function LiveMap(props: LiveMapProps) {
       title: pin.placeName ? `Pin: ${pin.placeName}` : 'Customer pin',
       alt: pin.placeName ? `Pin: ${pin.placeName}` : 'Customer pin',
       riseOnHover: true,
+      zIndexOffset: 1000, // above landmark labels, so it can always be dragged
     }).addTo(map);
     marker.on('dragend', () => {
       const ll = marker.getLatLng();
@@ -271,6 +285,47 @@ export default function LiveMap(props: LiveMapProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conKey]);
 
+  // ── Community and newly estimated landmarks ──────────────────────────────
+  const communityKey = JSON.stringify(communityLandmarks.map(item => [item.id, item.lat, item.lng, item.status]));
+  useEffect(() => {
+    const layer = communityLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    for (const landmark of communityLandmarks) {
+      const marker = L.marker([landmark.lat, landmark.lng], {
+        icon: L.divIcon({
+          html: `<div class="pb-community-marker"><span></span><b>${esc(landmark.name)}</b></div>`,
+          className: 'pb-community-wrap', iconSize: [20, 20], iconAnchor: [10, 10],
+        }),
+        keyboard: true, title: `${landmark.name}: community landmark`, alt: `${landmark.name}: community landmark`,
+      });
+      marker.bindTooltip(`${landmark.name} · ${landmark.status === 'trusted' ? 'community' : 'only you'}`);
+      marker.addTo(layer);
+    }
+  }, [communityKey]);
+
+  const estimateKey = JSON.stringify(landmarkEstimates.map(item => [item.id, item.lat, item.lng, item.radius_m, item.method]));
+  useEffect(() => {
+    const layer = estimateLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    for (const estimate of landmarkEstimates) {
+      L.circle([estimate.lat, estimate.lng], {
+        radius: estimate.radius_m, color: '#B45309', fillColor: '#F59E0B', fillOpacity: 0.08,
+        weight: 2, dashArray: '5, 5', className: 'pb-estimate-circle', interactive: false,
+      }).addTo(layer);
+      const marker = L.marker([estimate.lat, estimate.lng], {
+        icon: L.divIcon({
+          html: `<div class="pb-estimated-marker"><span></span><b>${esc(estimate.name)} (estimated)</b></div>`,
+          className: 'pb-estimated-wrap', iconSize: [26, 26], iconAnchor: [13, 13],
+        }),
+        keyboard: true, title: `${estimate.name}: estimated from your position`, alt: `${estimate.name}: estimated from your position`,
+      });
+      marker.bindTooltip(`${estimate.name} · estimated from your position`);
+      marker.addTo(layer);
+    }
+  }, [estimateKey]);
+
   // ── Driver marker (draggable simulation) ────────────────────────────────
   useEffect(() => {
     const map = mapRef.current;
@@ -332,6 +387,7 @@ export default function LiveMap(props: LiveMapProps) {
         </button>
       )}
       {!docked && popup && popupEl && createPortal(popup, popupEl)}
+      {legend && <div className="map-legend-slot">{legend}</div>}
     </div>
   );
 }

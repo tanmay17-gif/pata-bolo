@@ -167,7 +167,7 @@ class TestOverpassCircuitBreakerFallback:
             breaker.failures = 0
             breaker.open_until = 0.0
 
-        with patch("backend.app.overpass.httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+        with patch("backend.app.overpass.httpx.AsyncClient.request", new_callable=AsyncMock) as mock_post:
             mock_post.side_effect = Exception("Network blocked")
             for _ in range(3):
                 elems, src = await overpass.fetch_candidates(19.076, 72.8777, use_fixture=False)

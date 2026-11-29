@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
 import type { Lang } from '../../i18n/translations';
 import { STTSession, type STTCallbacks } from '../../voice/stt';
+import { cancelTTS } from '../../voice/tts';
 
 export interface MicStrings {
   tapToSpeak: string;
@@ -49,6 +50,7 @@ export default function MicControl({
   useEffect(() => () => { sessionRef.current?.stop(); end(); }, [lang, preferServer, end]);
 
   const start = useCallback(async () => {
+    cancelTTS(); // speaking over the AI stops it, and the mic never hears it
     const session = new STTSession(lang, false, { preferServer, privateOnly });
     sessionRef.current = session;
     setActive(true);

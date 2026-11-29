@@ -17,7 +17,9 @@ export default function Transcript({
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'end' });
+    // Scroll only the transcript: scrollIntoView would also drag the flipped card's parents.
+    const box = endRef.current?.parentElement;
+    box?.scrollTo?.({ top: box.scrollHeight, behavior: reducedMotion ? 'auto' : 'smooth' });
   }, [bubbles.length, interim, reducedMotion]);
 
   return (

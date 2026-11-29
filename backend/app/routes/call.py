@@ -35,7 +35,7 @@ class LatLngPoint(BaseModel):
 
 class CreateCallRequest(BaseModel):
     customer_lang: Literal["hi", "en", "mr", "ta"] = "hi"
-    driver_lang: Literal["hi", "en", "mr", "ta"] = "ta"
+    driver_lang: Literal["hi", "en", "mr", "ta"] = "en"
     gps: Optional[LatLngPoint] = None
     # Unguessable per-device id (a telephony bridge would derive it from caller ID).
     caller_token: Optional[str] = Field(None, pattern=r"^[A-Za-z0-9_-]{16,128}$")
@@ -52,6 +52,7 @@ class UtteranceRequest(BaseModel):
     driver_pos: Optional[LatLngPoint] = None
     use_fixture: Optional[bool] = None
     area_hint: Optional[str] = Field(None, max_length=80)
+    heading_deg: Optional[float] = Field(None, ge=0.0, lt=360.0)
 
 
 @router.post("/call")
@@ -170,6 +171,7 @@ async def call_utterance(call_id: str, req: UtteranceRequest) -> dict:
                 use_fixture=req.use_fixture,
                 deadline=deadline,
                 area_hint=req.area_hint,
+                heading_deg=req.heading_deg,
             ),
             timeout=8.7,
         )
@@ -194,6 +196,25 @@ async def call_utterance(call_id: str, req: UtteranceRequest) -> dict:
             }],
             "using_demo_data": False,
         }
+
+
+@router.get("/call/{call_id}/landmarks")
+async def call_landmarks(call_id: str) -> dict:
+    """Community landmarks near the customer that this caller may see. Never home pins."""
+    state = get_call(call_id)
+    if not state:
+        raise HTTPException(status_code=404, detail="Call not found or expired")
+    fix = state.customer_gps
+    if not fix:
+        return {"landmarks": []}
+    rows = await community.nearby(fix["lat"], fix["lng"], 300, state.caller_hash or community.anonymous_hash(call_id))
+    return {"landmarks": [
+        {
+            "id": r["id"], "name": r["name_raw"], "lat": r["lat"], "lng": r["lng"],
+            "sigma_m": r["sigma_m"], "status": r["status"], "confirmations": r["n_obs"],
+        }
+        for r in rows
+    ]}
 
 
 @router.get("/call-script")

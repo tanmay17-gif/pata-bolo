@@ -54,6 +54,19 @@ No account needed. See [docs/DEPLOY.md](docs/DEPLOY.md) for a stable named-tunne
 15. **Cloudflare Tunnel** — `--profile live` (quick, no account) and `--profile prod` (named tunnel).
 16. **GitHub Actions CI** — ruff, pytest, tsc, npm build, Docker smoke test.
 
+### Marking places the map does not have
+
+When a named place is not found and the customer's phone gives a location (500 m or
+better), Pata Bolo marks it from that live location, sends the door to the driver and
+asks one question in Hindi, English, Marathi or Tamil: in front, left, right or behind?
+The point is stored with its accuracy, never copies an OSM coordinate, and is removed on
+a "no". With no usable location, the customer is asked to allow it or tap the map.
+
+The `/call` interface retains its simulated-call notice and uses the calm,
+material-led Apple reference: restrained motion, a 44 px minimum action target,
+and reduced-motion-friendly transitions. It is still a simulated call, not a
+telephony integration.
+
 ---
 
 ## Model licences
@@ -158,14 +171,17 @@ External (all free, no key): OpenStreetMap tiles · Overpass API · Nominatim ·
 
 ## Call Layer (`/` & `/call`)
 
-The Call Layer demonstrates Pata Bolo mediating a live conversation between a customer and a delivery driver on a single mobile screen:
+The Call Layer demonstrates Pata Bolo mediating a live conversation between a customer and a delivery driver on one responsive screen:
 
 - **Simulated call**: This is a UI simulation (`"Simulated call. Not connected to a phone network."` is displayed on every screen). It does not connect to any telephony API or phone network.
-- **Flip card UI**: Flips between the **Customer** phone (light surface, mic, transcript bubbles, DIGIPIN card) and the **Driver** phone (dark `#0E1116` surface, Leaflet route map, large landmark-based instruction, `Phir se bolo` / `Pahunch gaya` actions).
-- **Driver asks → Customer answers → Driver toast**: When the driver asks where the customer is (`ASK_LOCATION`) with no confirmed pin, Pata Bolo asks the customer in their language; once a green-confidence pin is placed, only the driver receives a location toast (`notify`) that auto-dismisses after 8 s into the layer strip. Tapping the toast opens a full-screen map sheet with the uncertainty circle, DIGIPIN, "Why this pin", "Open in Maps", and "Copy link". Low-confidence results go through customer confirmation first and never trigger a driver toast.
-- **Auto-follow**: Automatically flips to whichever side Pata Bolo is currently serving (1.2 s minimum dwell); manual flip turns auto-follow off until re-enabled.
-- **Layer strip**: Always-docked 4-node pipeline (`Heard` → `Understood` → `Placed` → `Delivered`) with an expandable sheet showing live step timings (`Trace`, including GPS accuracy) and an architecture view (`How it connects`: Today vs Planned).
-- **Scripted demo & replay**: Tap **Run demo** to run the 3-scene scripted Hindi → Tamil call through `/api/call` (with offline fixture fallback in `backend/fixtures/call_script.json`). Use the replay bar to scrub through recorded events at `1×` or `2×`.
+- **One phone, two faces**: the phone flips between the **Customer** (light, conversation, mic) and the **Driver** (dark, large instruction, ETA, `Phir se bolo` / `Pahunch gaya`). It follows whoever Pata Bolo is talking to (1.2 s minimum dwell); choosing a face by hand turns following off until re-enabled. Reduced motion uses a crossfade.
+- **The layer in between**: a live timeline of the current turn (Heard, Understood, Found, Asked, Pinned, Sent, Learned) built only from real responses, with a tag for where each pin came from, beside the map on desktop.
+- **Smaller screens**: tablets switch between Steps and Map beside the phone; on phones the phone fills the screen and an AI bar opens a sheet with both.
+- **Driver asks → Customer answers**: When the driver asks where the customer is (`ASK_LOCATION`) with no confirmed pin, Pata Bolo asks the customer in their language; only a confirmed pin reaches the driver. Low-confidence results go to the customer for confirmation first.
+- **Places the map does not have**: saying “SR Tower ke saamne” marks that place at once from the customer's live location (any fix of 500 m or better, stored with its accuracy), sends the door to the driver, and asks one question: in front, left, right or behind? Works in Hindi, English, Marathi and Tamil, by voice or tap.
+- **Your door, only on request**: a door is stored only when the customer says “save this as my door” (Hindi, English, Marathi or Tamil) or taps that button. Confirming a pin, dragging it or a driver arriving never creates one, so rides and pickups leave no door behind.
+- **Landmark learning**: “Front” is taken from the nearest road (or the phone heading); the private door pin stays at the caller's position. A “no” removes the mark, and other callers see a landmark only once trusted (a driver arrived, or two callers reported it).
+- **Scripted demo**: Tap **Run demo** to run the 3-scene scripted Hindi → Tamil call through `/api/call` (with offline fixture fallback in `backend/fixtures/call_script.json`).
 - **Pitch mode**: Open `/?pitch=1` (or `/call?pitch=1`) to hide top-bar chrome, keep the simulated call notice visible, request a screen wake lock, and show a single **Start demo** action.
 
 ---
@@ -224,6 +240,8 @@ The refresh stores raw Photon responses under the git-ignored `.cache/resolver_e
 - Browser STT works best on Chrome/Android; weaker on whispers and some dialects. Typed fallback always available.
 - Tamil and Marathi TTS voices vary by device; text is always displayed as a fallback.
 - OSM coverage is thin in some areas; app shows confidence and always reads back.
+- Relation-based landmark positions are estimates, not verified addresses. They become community-visible only after an arrival or corroboration from a second caller; the customer's door location is never shared through the community layer.
+- Compass-based estimates depend on the device exposing a calibrated heading. Without a usable road or heading, Pata Bolo asks the caller to place the landmark instead.
 - Public Overpass, Nominatim, and Photon services are best-effort and may return capacity errors, block requests, or time out. Production deployments should self-host Overpass or Nominatim, or use a regional OSM extract; fixture data is reserved for explicit demo mode.
 - **The emergency screen is not connected to any official emergency system. Always call 112 directly.**
 - Marathi and Tamil strings need native-speaker review before final submission.

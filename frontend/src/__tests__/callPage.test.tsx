@@ -29,6 +29,8 @@ vi.mock('../pages/call/LiveMap', () => ({
 vi.mock('../voice/tts', () => ({
   speak: (_t: string, _l: string, onEnd?: () => void) => onEnd?.(),
   getLastTtsLatencyMs: () => 0,
+  cancelTTS: () => {},
+  whenSpeechIdle: () => Promise.resolve(),
 }));
 
 const OK_RESPONSE: CallUtteranceResponse = {
@@ -79,7 +81,7 @@ describe('CallPage', () => {
     renderPage();
     await waitFor(() => expect(api.createCall).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('note').textContent).toContain(SIMULATED_NOTICE);
-    for (const name of ['Driver', 'AI', 'Call']) {
+    for (const name of ['Driver', 'Customer']) {
       fireEvent.click(screen.getByRole('tab', { name }));
       expect(screen.getByRole('note').textContent).toContain(SIMULATED_NOTICE);
     }
@@ -87,7 +89,7 @@ describe('CallPage', () => {
     expect(screen.getByRole('button', { name: 'Turn back on' })).toBeTruthy();
   });
 
-  it('pin arrives: popup with place, relation, DIGIPIN and confidence; follows to Driver tab', async () => {
+  it('pin arrives: popup with place, relation, DIGIPIN and confidence; the phone flips to the driver', async () => {
     vi.spyOn(api, 'callUtterance').mockResolvedValue(OK_RESPONSE);
     renderPage();
     await waitFor(() => expect(api.createCall).toHaveBeenCalled());
@@ -97,6 +99,10 @@ describe('CallPage', () => {
     await waitFor(() => {
       expect(screen.getByRole('tab', { name: 'Driver' }).getAttribute('aria-selected')).toBe('true');
     });
+    // the hidden face is inert, the visible one is not
+    expect(document.querySelector('.face-customer')?.hasAttribute('inert')).toBe(true);
+    expect(document.querySelector('.face-driver')?.hasAttribute('inert')).toBe(false);
+    expect(document.querySelector('[data-step="sent"]')?.textContent).toContain('Hari Sweets ke saamne');
     const map = screen.getByTestId('live-map');
     expect(map.getAttribute('data-pin')).toBe('19.0762,72.8776');
     expect(map.getAttribute('data-confirmed')).toBe('true');
@@ -133,7 +139,7 @@ describe('CallPage', () => {
       await act(async () => { fireEvent.click(example); });
       await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
       expect(screen.getByTestId('live-map').getAttribute('data-provisional')).toBe('19.07,72.87');
-      expect(document.querySelector('.resolve-progress.waiting')).not.toBeNull();
+      expect(document.querySelector('[data-step="found"].line-active')).not.toBeNull();
       // second submit while in flight is ignored
       fireEvent.click(screen.getByRole('button', { name: TRANSLATIONS.hi.call.typeInstead }));
       fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Hari Sweets' } });
@@ -145,9 +151,10 @@ describe('CallPage', () => {
       await waitFor(() => expect(screen.getByTestId('live-map').getAttribute('data-provisional')).toBe(''));
       const map = screen.getByTestId('live-map');
       expect(map.getAttribute('data-alts')).toBe('1');
-      // show payload confidence is used (0.86); real timings replace the spinner
+      // show payload confidence is used (0.86), on the pin and in the AI layer
       expect(map.querySelector('.pin-conf-text')?.textContent).toContain('86%');
-      expect(document.querySelector('.resolve-progress.done')?.textContent).toContain('412 ms');
+      expect(document.querySelector('[data-step="pinned"]')?.textContent).toContain('86%');
+      expect(document.querySelector('[data-step="found"].line-active')).toBeNull();
     } finally {
       Reflect.deleteProperty(navigator, 'geolocation');
     }

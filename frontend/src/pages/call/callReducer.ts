@@ -6,7 +6,7 @@
  * switches, on desktop the party's zone is highlighted. A manual tab choice turns
  * auto-follow off until "Turn back on". A 1.2 s dwell stops rapid back-and-forth.
  */
-import type { LearnedItem } from '../../api';
+import type { CommunityLandmark, LandmarkEstimate, LearnedItem } from '../../api';
 import type { Lang } from '../../i18n/translations';
 import type {
   Bubble, CallAlternative, CallTimings, CallTraceStep, Candidate, ConstraintPoint, GPS,
@@ -29,6 +29,8 @@ export interface CallState {
   callStatus: 'creating' | 'ready' | 'error';
   tab: Tab;
   autoFollow: boolean;
+  /** A flip waiting for the dwell to pass. */
+  pendingTab: Tab | null;
   lastDwellAt: number;
   phase: Phase;
   busy: boolean;
@@ -62,6 +64,10 @@ export interface CallState {
   announcement: Announcement | null;
   /** What the AI learned on this call, newest last. */
   learned: LearnedItem[];
+  /** The AI is waiting to hear which side the new landmark is on. */
+  askingSide: boolean;
+  landmarkEstimates: LandmarkEstimate[];
+  communityLandmarks: CommunityLandmark[];
   learnNote: string;
   sessionKey: number;
 }
@@ -87,6 +93,9 @@ export type Action =
   | { type: 'SET_GUIDE'; guide: Partial<Guidance> }
   | { type: 'SET_PHASE'; phase: Phase }
   | { type: 'POPUP'; open: boolean }
+  | { type: 'SET_ASKING_SIDE'; v: boolean }
+  | { type: 'SET_LANDMARK_ESTIMATES'; items: LandmarkEstimate[] }
+  | { type: 'SET_COMMUNITY_LANDMARKS'; items: CommunityLandmark[] }
   | { type: 'SET_LAYER'; status: LayerNode; text: string; trace?: CallTraceStep[] }
   | { type: 'SET_DEMO'; v: boolean }
   | { type: 'ADD_REPLAY'; event: ReplayEvent }
@@ -108,6 +117,7 @@ export function createInitialState(overrides: Partial<CallState> = {}): CallStat
     callStatus: 'creating',
     tab: 'call',
     autoFollow: true,
+    pendingTab: null,
     lastDwellAt: 0,
     phase: 'idle',
     busy: false,
@@ -133,12 +143,15 @@ export function createInitialState(overrides: Partial<CallState> = {}): CallStat
     replayEvents: [],
     replayIdx: 0,
     replaySpeed: 1,
-    driverLang: 'ta',
+    driverLang: 'en',
     customerLang: 'hi',
     sheetOpen: false,
     sheetTab: 'trace',
     announcement: null,
     learned: [],
+    askingSide: false,
+    landmarkEstimates: [],
+    communityLandmarks: [],
     learnNote: '',
     sessionKey: 0,
     ...overrides,
@@ -152,18 +165,25 @@ export function callReducer(s: CallState, a: Action): CallState {
         ...s,
         tab: a.tab,
         autoFollow: a.manual ? false : s.autoFollow,
+        pendingTab: null,
         lastDwellAt: a.now ?? Date.now(),
       };
     case 'AUTO_FOCUS': {
       const now = a.now ?? Date.now();
       const tab = PARTY_TAB[a.party];
       if (!s.autoFollow) return s;
-      if (s.tab === tab) return s;
-      if (now - s.lastDwellAt < DWELL_MS) return s;
-      return { ...s, tab, lastDwellAt: now };
+      if (s.tab === tab) return s.pendingTab ? { ...s, pendingTab: null } : s;
+      if (now - s.lastDwellAt < DWELL_MS) return { ...s, pendingTab: tab };
+      return { ...s, tab, pendingTab: null, lastDwellAt: now };
     }
     case 'LEARNED':
       return { ...s, learned: [...s.learned, ...a.items].slice(-10), learnNote: a.note };
+    case 'SET_ASKING_SIDE':
+      return { ...s, askingSide: a.v };
+    case 'SET_LANDMARK_ESTIMATES':
+      return { ...s, landmarkEstimates: a.items.slice(-10) };
+    case 'SET_COMMUNITY_LANDMARKS':
+      return { ...s, communityLandmarks: a.items.slice(-100) };
     case 'AUTO_FOLLOW_ON':
       return { ...s, autoFollow: true };
     case 'CALL_CREATING':

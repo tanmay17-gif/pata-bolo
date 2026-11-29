@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import asyncio
 import logging
+import math
 import re
 import time
 import unicodedata
@@ -19,14 +20,18 @@ from typing import Any, Literal, Optional
 import httpx
 from pydantic import BaseModel, ValidationError
 
-from backend.app import community
+from backend.app import community, voice_guide
 from backend.app.call_state import CallState
 from backend.app.config import settings
 from backend.app.deadline import Deadline
 from backend.app.digipin_util import encode_digipin, format_digipin
+from backend.app.gazetteer import name_quality
 from backend.app.geo import haversine
 from backend.app.guidance import get_guidance
 from backend.app.memory import upsert_alias
+from backend.app.neighborhood import get_local_index
+from backend.app.offset import estimate_landmark
+from backend.app.voice_answers import wants_door_saved
 from backend.app.parser import parse_transcript
 from backend.app.readback import build_readback
 from backend.app.resolver import resolve_location
@@ -39,6 +44,9 @@ _HOME_WORDS = (
 _HOME_MAX_GAP_M = 200.0
 _ARRIVAL_MAX_GAP_M = 150.0
 _DOOR_MAX_ACC_M = 50.0
+# A rough fix still marks an unmapped landmark; its accuracy is stored and later reports refine it.
+_MARK_MAX_ACC_M = 500.0
+_MANUAL_ACC_M = 10.0
 
 _TEACH_ASK = {
     "hi": "यह जगह नक्शे पर नहीं है। क्या आप अभी अपने दरवाज़े पर हैं? हाँ बोलें, मैं इसे याद रखूँगा।",
@@ -46,6 +54,254 @@ _TEACH_ASK = {
     "mr": "ही जागा नकाशावर नाही. तुम्ही आता दारात आहात का? हो म्हणा, मी लक्षात ठेवेन.",
     "ta": "இந்த இடம் வரைபடத்தில் இல்லை. இப்போது உங்கள் வாசலில் இருக்கிறீர்களா? ஆம் சொல்லுங்கள், நினைவில் வைப்பேன்.",
 }
+
+async def _voice_roads(state: CallState) -> list[dict[str, Any]]:
+    """Roads from the warm local index; empty when it is not ready (never blocks the call)."""
+    fix = state.customer_gps or {}
+    try:
+        index = await get_local_index(float(fix["lat"]), float(fix["lng"]))
+    except Exception as exc:
+        logger.warning("Road lookup failed (%s)", type(exc).__name__)
+        return []
+    return [
+        item for item in (index or {}).get("elements", [])
+        if item.get("type") == "way" and item.get("tags", {}).get("highway") and item.get("geometry")
+    ]
+
+
+async def _save_voice_landmark(state: CallState, guide: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """Store (or move) the landmark: the customer's own fix plus the offset they described."""
+    fix = state.customer_gps or {}
+    estimate = estimate_landmark(
+        float(fix["lat"]), float(fix["lng"]), await _voice_roads(state),
+        guide.get("direction"), guide.get("distance_m"), guide.get("heading_deg"),
+    )
+    sigma = math.hypot(float(fix.get("acc", 50.0)), estimate.sigma_m)
+    landmark = dict(guide["landmark"])
+    landmark["relation"] = "|".join(filter(None, [
+        guide.get("direction") or "here",
+        f"{round(guide['distance_m'])}m" if guide.get("distance_m") else None,
+    ]))
+    try:
+        learned = await community.observe(
+            [landmark], estimate.lat, estimate.lng, sigma, "customer_voice", _learner(state),
+        )
+    except Exception as exc:  # learning must never break the call
+        logger.warning("Saving voice landmark failed (%s)", type(exc).__name__)
+        return None
+    if not learned:
+        return None
+    _record_learned(state, learned, None)
+    entry = {
+        "id": learned[0]["id"], "name": voice_guide.landmark_name(guide),
+        "lat": estimate.lat, "lng": estimate.lng, "radius_m": round(sigma),
+        "method": estimate.method, "relation": landmark["relation"], "spoken": guide["landmark"],
+        "guide": guide,
+    }
+    state.landmark_estimates = [entry]
+    return entry
+
+
+def _unmapped_landmark(parsed: list[dict[str, Any]], resolved: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """The named place the customer mentioned that no map candidate matches by name."""
+    named = [lm for lm in parsed if community.learnable(lm)]
+    status = resolved.get("status")
+    if not named or status not in ("teach", "no_match", "low_confidence"):
+        return None
+    if status == "low_confidence":
+        if not resolved.get("candidates"):
+            return None
+        names = [str(c.get("name") or "") for c in resolved.get("candidates", [])]
+        if any(name_quality(str(lm.get("name_query") or lm["text"]), [n]) >= 0.8 for lm in named for n in names if n):
+            return None  # it is on the map; the customer only has to confirm which
+    return named[0]
+
+
+async def _mark_unmapped(
+    state: CallState, landmark: dict[str, Any], heading_deg: Optional[float], use_fixture: bool,
+    deadline: Deadline, trace: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], Optional[dict[str, Any]]]:
+    """
+    Mark the landmark straight away from the live fix, send the door to the driver,
+    and ask one question to refine which side it is on.
+    """
+    guide = voice_guide.start(landmark, heading_deg)
+    entry = await _save_voice_landmark(state, guide)
+    # A later "yes, my door" or arrival must not re-learn this landmark at the door.
+    state.learn_landmarks = [p for p in state.learn_landmarks if p.get("name_query") != landmark.get("name_query")]
+    fix = state.customer_gps or {}
+    accuracy = float(fix.get("acc", 50.0))
+    state.pin = {
+        "lat": float(fix["lat"]), "lng": float(fix["lng"]),
+        "radius_m": max(10, min(500, int(round(accuracy)))),
+        "place_name": voice_guide.landmark_name(guide), "relation_phrase": "your live location",
+    }
+    state.digipin = format_digipin(encode_digipin(state.pin["lat"], state.pin["lng"]))
+    state.confidence = 0.8 if accuracy <= _DOOR_MAX_ACC_M else 0.5
+    state.pin_confirmed = True
+    state.pending_resolution = None
+    state.awaiting_customer_location = False
+    state.last_guidance = await _guide_to_resolved_pin(
+        state, state.pin, state.customer_phrase, use_fixture, deadline, trace,
+    )
+    payload = _build_notify_payload(state, state.last_guidance)
+    actions = [{"to": "driver", "kind": "notify", "text": payload["body"], "lang": state.driver_lang, "payload": payload}]
+    if guide["ask"]:
+        state.voice_guide = guide
+        actions.append({
+            "to": "customer", "kind": "ask", "lang": state.customer_lang,
+            "text": voice_guide.question(guide, state.customer_lang), "payload": {"voice_guide": True},
+        })
+    else:
+        actions.append({
+            "to": "customer", "kind": "speak", "lang": state.customer_lang,
+            "text": voice_guide.saved_text(guide, state.customer_lang), "payload": {},
+        })
+    trace.append({
+        "step": "voice_guide", "ms": 0.0, "detail": "marked from live location",
+        "data": {"asked": guide["ask"], "accuracy_m": round(accuracy), "saved": entry is not None},
+    })
+    return actions, entry
+
+
+async def _voice_turn(
+    state: CallState, text: str, lang: str, use_fixture: bool, trace: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """The customer's answer to "front, left or right?": move, keep or remove the landmark."""
+    started = time.perf_counter()
+    learned_before = len(state.learned)
+    guide = state.voice_guide
+    outcome = voice_guide.advance(guide, text, lang)
+    entry: Optional[dict[str, Any]] = None
+    kind = "speak"
+    if outcome == "again":
+        kind, reply = "ask", voice_guide.question(guide, state.customer_lang, again=True)
+    else:
+        state.voice_guide = None
+        if outcome == "update":
+            entry = await _save_voice_landmark(state, guide)
+        elif outcome == "drop" and state.landmark_estimates:
+            try:
+                await community.retract(int(state.landmark_estimates[-1]["id"]), _learner(state))
+            except Exception as exc:
+                logger.warning("Landmark retraction failed (%s)", type(exc).__name__)
+            state.landmark_estimates = []
+        reply = (voice_guide.removed_text(state.customer_lang) if outcome == "drop"
+                 else voice_guide.saved_text(guide, state.customer_lang))
+    actions = [{
+        "to": "customer", "kind": kind, "lang": state.customer_lang, "text": reply,
+        "payload": {"voice_guide": True} if kind == "ask" else {},
+    }]
+    trace.append({"step": "voice_guide", "ms": 0.0, "detail": outcome,
+                  "data": {"heard": text.strip(), "outcome": outcome}})
+    state.touch()
+    state.events.append({
+        "ts": time.time(), "speaker": "customer", "lang": lang, "intent": "VOICE_GUIDE", "status": "ok",
+        "actions": [{"to": "customer", "kind": kind, "lang": state.customer_lang}],
+    })
+    state.publish("utterance")
+    return {
+        "call_id": state.call_id, "intent": "VOICE_GUIDE", "entities": {},
+        "status": "asking" if kind == "ask" else "ok",
+        "pin": state.pin, "digipin": state.digipin, "confidence": state.confidence,
+        "candidates": [], "constraints": [], "alternatives": [], "guide_pending": state.guide_pending,
+        "learned": state.learned[learned_before:], "landmark_estimate": entry,
+        "landmark_removed": outcome == "drop", "home_saved": state.home_pin is not None,
+        "voice_guide": state.voice_guide is not None,
+        "timings_ms": {"total": round((time.perf_counter() - started) * 1000, 1)},
+        "actions": actions, "trace": trace, "using_demo_data": use_fixture,
+    }
+
+
+_LEADING_NO = re.compile(r"^\s*(?:nahi|nahin|no|नहीं|नाही|illa|இல்லை)[,.!\s]+", re.IGNORECASE)
+
+
+def _corrected_fix(state: CallState, gps: Optional[dict[str, float]]) -> Optional[dict[str, float]]:
+    """The spot the customer pointed out, while the phone still reports the same rough place."""
+    manual = state.manual_fix
+    if not manual:
+        return None
+    device = manual.get("device")
+    if gps and device:
+        moved = haversine(device["lat"], device["lng"], gps["lat"], gps["lng"])
+        if moved > max(150.0, float(device.get("acc", 0.0)) + float(gps.get("acc", 0.0))):
+            state.manual_fix = None  # they really moved: trust the phone again
+            return None
+    return {"lat": manual["lat"], "lng": manual["lng"], "acc": manual["acc"]}
+
+
+async def _move_to_corrected_spot(state: CallState, lat: float, lng: float) -> Optional[dict[str, Any]]:
+    """Remember the dragged spot as the customer's location and move any landmark marked from it."""
+    device = (state.manual_fix or {}).get("device") or state.customer_gps
+    state.manual_fix = {"lat": lat, "lng": lng, "acc": _MANUAL_ACC_M, "device": device}
+    state.customer_gps = {"lat": lat, "lng": lng, "acc": _MANUAL_ACC_M}
+    marked = state.landmark_estimates[-1] if state.landmark_estimates else None
+    if not marked or not marked.get("guide"):
+        return None
+    try:
+        await community.retract(int(marked["id"]), _learner(state))
+    except Exception as exc:
+        logger.warning("Moving landmark failed (%s)", type(exc).__name__)
+        return None
+    return await _save_voice_landmark(state, marked["guide"])
+
+
+_DOOR_SAVED = {
+    "hi": "ठीक है, यह जगह आपके दरवाज़े के रूप में सेव हो गई। सिर्फ़ आप इसे देख सकते हैं।",
+    "en": "Done. This spot is saved as your door. Only you can see it.",
+    "mr": "ठीक आहे, ही जागा तुमचे दार म्हणून जतन केली. फक्त तुम्हाला दिसेल.",
+    "ta": "சரி, இந்த இடம் உங்கள் வாசலாக சேமிக்கப்பட்டது. உங்களுக்கு மட்டுமே தெரியும்.",
+}
+_DOOR_NOT_SAVED = {
+    "no_place": {
+        "hi": "पहले अपनी जगह बताइए, फिर सेव करने को कहिए।",
+        "en": "Tell me where you are first, then ask me to save it.",
+        "mr": "आधी तुमची जागा सांगा, मग जतन करायला सांगा.",
+        "ta": "முதலில் நீங்கள் எங்கே இருக்கிறீர்கள் என்று சொல்லுங்கள், பிறகு சேமிக்கச் சொல்லுங்கள்.",
+    },
+    "no_device": {
+        "hi": "इस फ़ोन पर दरवाज़ा सेव नहीं हो सकता।",
+        "en": "I cannot save a door on this phone.",
+        "mr": "या फोनवर दार जतन करता येत नाही.",
+        "ta": "இந்த ஃபோனில் வாசலைச் சேமிக்க முடியாது.",
+    },
+}
+
+
+async def _save_door_turn(state: CallState, text: str, lang: str, trace: list[dict[str, Any]]) -> dict[str, Any]:
+    """The customer asked, in their own words, to save where they are as their door."""
+    learned_before = len(state.learned)
+    spot = state.pin if state.pin and state.pin_confirmed else state.customer_gps
+    home = None
+    reason = "no_place" if not spot else "no_device" if not state.caller_hash else None
+    if reason is None:
+        try:
+            home = await community.save_home(
+                state.caller_hash, float(spot["lat"]), float(spot["lng"]),
+                state.customer_phrase, state.customer_lang,
+            )
+        except Exception as exc:
+            logger.warning("Saving door failed (%s)", type(exc).__name__)
+        if home:
+            _record_learned(state, [], home)
+        else:
+            reason = "no_device"
+    reply = _DOOR_SAVED if home else _DOOR_NOT_SAVED[reason]
+    actions = [{"to": "customer", "kind": "speak", "lang": state.customer_lang,
+                "text": reply.get(state.customer_lang, reply["en"]), "payload": {}}]
+    trace.append({"step": "save_door", "ms": 0.0, "detail": "saved" if home else reason, "data": {"saved": bool(home)}})
+    state.touch()
+    state.events.append({"ts": time.time(), "speaker": "customer", "lang": lang, "intent": "SAVE_DOOR",
+                         "status": "ok", "actions": [{"to": "customer", "kind": "speak", "lang": state.customer_lang}]})
+    state.publish("learned" if home else "utterance")
+    return {
+        "call_id": state.call_id, "intent": "SAVE_DOOR", "entities": {}, "status": "ok" if home else "not_saved",
+        "pin": state.pin, "digipin": state.digipin, "confidence": state.confidence,
+        "candidates": [], "constraints": [], "alternatives": [], "guide_pending": state.guide_pending,
+        "learned": state.learned[learned_before:], "landmark_estimate": None,
+        "voice_guide": state.voice_guide is not None, "home_saved": state.home_pin is not None,
+        "timings_ms": {"total": 0.0}, "actions": actions, "trace": trace, "using_demo_data": False,
+    }
 
 
 def _says_home(text: str, parsed: list[dict[str, Any]]) -> bool:
@@ -106,13 +362,10 @@ async def learn_from_confirmation(state: CallState) -> None:
         learned = await community.observe(
             state.learn_landmarks, fix["lat"], fix["lng"], float(fix["acc"]), "customer_gps", _learner(state),
         )
-        home = await community.save_home(
-            state.caller_hash, fix["lat"], fix["lng"], state.customer_phrase, state.customer_lang,
-        )
     except Exception as exc:  # learning must never break the call
         logger.warning("Learning from confirmation failed (%s)", type(exc).__name__)
         return
-    _record_learned(state, learned, home)
+    _record_learned(state, learned, None)
 
 
 async def record_arrival(state: CallState, lat: float, lng: float) -> dict[str, Any]:
@@ -125,9 +378,21 @@ async def record_arrival(state: CallState, lat: float, lng: float) -> dict[str, 
         learned = await community.observe(
             state.learn_landmarks, lat, lng, 15.0, "driver_arrival", _learner(state),
         )
-        home = await community.save_home(
-            state.caller_hash, lat, lng, state.customer_phrase, state.customer_lang, weight=2.0,
-        )
+        # Arrival proves the order was real; a voice-placed landmark is trusted without moving.
+        for entry in state.landmark_estimates:
+            if entry.get("spoken"):
+                learned += await community.observe(
+                    [entry["spoken"]], entry["lat"], entry["lng"], float(entry["radius_m"]),
+                    "driver_arrival", _learner(state),
+                )
+        # A door the customer saved is sharpened by the driver reaching it; a pickup
+        # somewhere else never becomes a door.
+        home = None
+        saved = state.home_pin
+        if saved and haversine(lat, lng, saved["lat"], saved["lng"]) <= _ARRIVAL_MAX_GAP_M:
+            home = await community.save_home(
+                state.caller_hash, lat, lng, state.customer_phrase, state.customer_lang, weight=2.0,
+            )
     except Exception as exc:
         logger.warning("Learning from arrival failed (%s)", type(exc).__name__)
         return {"ok": False, "reason": "storage_error", "learned": []}
@@ -311,7 +576,7 @@ def classify_intent_rules(
         return "OTHER", {}
 
     # Search active language first, then other languages (handles Hinglish/code-switching)
-    ordered_langs = [lang] + [l for l in ("hi", "en", "mr", "ta") if l != lang]
+    ordered_langs = [lang] + [candidate_lang for candidate_lang in ("hi", "en", "mr", "ta") if candidate_lang != lang]
     priority_order: list[IntentName] = [
         "ARRIVED",
         "ASK_DISTANCE",
@@ -542,6 +807,7 @@ async def process_utterance(
     use_fixture: Optional[bool] = None,
     deadline: Optional[Deadline] = None,
     area_hint: Optional[str] = None,
+    heading_deg: Optional[float] = None,
 ) -> dict[str, Any]:
     """
     Process a single utterance in a simulated call and return intent, entities,
@@ -564,6 +830,9 @@ async def process_utterance(
             gps = dict(state.customer_gps) if state.customer_gps else {**gps, "acc": min(float(gps["acc"]), 2500.0)}
         if gps is None and state.customer_gps:
             gps = dict(state.customer_gps)
+        corrected = _corrected_fix(state, gps)
+        if corrected:
+            gps, state.customer_gps = corrected, dict(corrected)
         if area_hint:
             state.area_hint = area_hint.strip()[:80] or None
 
@@ -582,11 +851,22 @@ async def process_utterance(
         "detail": (
             f"{gps.get('acc', 'unknown')} m accuracy" if gps else "no customer GPS fix"
         ),
-        "data": {
-            "fix": {"lat": gps.get("lat"), "lng": gps.get("lng")} if gps else None,
-            "accuracy_m": gps.get("acc") if gps else None,
-        },
+        "data": {"accuracy_m": gps.get("acc") if gps else None},
     })
+
+    # Only words like "save this as my door" store a door; nothing is saved silently.
+    if speaker == "customer" and wants_door_saved(text):
+        return await _save_door_turn(state, text, lang, trace)
+
+    # A guide owns short answers until the caller supplies a new location phrase.
+    # This keeps "across", "20 steps", and "yes" out of ordinary intent parsing.
+    relocating = False
+    if speaker == "customer" and state.voice_guide:
+        named = any(community.learnable(item) for item in parse_transcript(text, lang))
+        if not voice_guide.is_new_location(text, lang, named):
+            return await _voice_turn(state, text, lang, fixture_flag, trace)
+        state.voice_guide = None
+        relocating = True
 
     # Step 1: Intent classification
     t0 = time.perf_counter()
@@ -600,6 +880,10 @@ async def process_utterance(
     )
     if context_override:
         state.awaiting_customer_location = False
+    if relocating:
+        # "Nahi, main station ke paas hoon" is a new location, not only a "no".
+        intent = "LOCATE_CUSTOMER"
+        entities = {"landmarks": parse_transcript(_LEADING_NO.sub("", text), lang)}
     used_llm = False
     if intent == "OTHER" and settings.has_llm:
         try:
@@ -633,6 +917,7 @@ async def process_utterance(
     candidates_out: list[dict[str, Any]] = []
     constraints_out: list[dict[str, Any]] = []
     alternatives_out: list[dict[str, Any]] = []
+    landmark_estimate: Optional[dict[str, Any]] = None
     resolve_ms: Optional[float] = None
 
     if intent == "LOCATE_CUSTOMER":
@@ -667,6 +952,8 @@ async def process_utterance(
         state.last_guidance = None
         state.customer_phrase = text
         state.learn_landmarks = parsed
+        state.landmark_estimates = []
+        state.voice_guide = None
         state.last_parsed = parsed
         state.last_candidates = []
         state.last_constraints = []
@@ -738,7 +1025,23 @@ async def process_utterance(
                 "relation_phrase": resolved.get("relation_phrase", ""),
             }
 
-        if result_status == "ok" and resolved_pin:
+        # A missed landmark can still be located from the caller's own GPS and
+        # the relation they used.  This is deliberately independent of OSM
+        # coordinates: the stored point is always our GPS-plus-offset estimate.
+        fix = state.customer_gps
+        unmapped = None
+        if fix is not None and float(fix.get("acc", 9999.0)) <= _MARK_MAX_ACC_M:
+            unmapped = _unmapped_landmark(parsed, resolved)
+
+        if unmapped:
+            marked, landmark_estimate = await _mark_unmapped(
+                state, unmapped, heading_deg, fixture_flag, deadline, trace,
+            )
+            actions.extend(marked)
+            result_status = "ok"
+            pin_out, digipin_out, confidence_out = state.pin, state.digipin, state.confidence
+
+        elif result_status == "ok" and resolved_pin:
             t_tr = time.perf_counter()
             guide = await _guide_to_resolved_pin(state, resolved_pin, text, fixture_flag, deadline, trace)
             tr_ms = round((time.perf_counter() - t_tr) * 1000, 1)
@@ -1192,6 +1495,14 @@ async def process_utterance(
             })
 
     elif intent == "DENY":
+        pending = state.pending_resolution or {}
+        estimate = state.landmark_estimates[-1] if state.landmark_estimates else None
+        if estimate and estimate.get("id") is not None:
+            try:
+                await community.retract(int(estimate["id"]), _learner(state))
+            except Exception as exc:
+                logger.warning("Relation estimate retraction failed (%s)", type(exc).__name__)
+            state.landmark_estimates = []
         state.pin = None
         state.pin_confirmed = False
         state.pending_resolution = None
@@ -1199,10 +1510,11 @@ async def process_utterance(
         state.confidence = 0.0
         state.last_guidance = None
         state.awaiting_customer_location = True
+        correction_text = _DENY_ASK_WHICH.get(state.customer_lang, _DENY_ASK_WHICH["en"])
         actions.append({
             "to": "customer",
             "kind": "ask",
-            "text": _DENY_ASK_WHICH.get(state.customer_lang, _DENY_ASK_WHICH["en"]),
+            "text": correction_text,
             "lang": state.customer_lang,
             "payload": {
                 "candidates": state.last_candidates[:3],
@@ -1272,6 +1584,8 @@ async def process_utterance(
         "alternatives": alternatives_out,
         "guide_pending": state.guide_pending,
         "learned": state.learned[learned_before:],
+        "landmark_estimate": landmark_estimate,
+        "voice_guide": state.voice_guide is not None,
         "home_saved": state.home_pin is not None,
         "timings_ms": {
             "intent": intent_ms,
@@ -1300,6 +1614,12 @@ async def process_selected_pin(
     lat, lng = float(point["lat"]), float(point["lng"])
     radius_m = max(10, min(100, int(round(float(point.get("acc", 25.0))))))
     digipin = format_digipin(encode_digipin(lat, lng))
+    moved_landmark = None
+    if selected_source == "drag":
+        moved_landmark = await _move_to_corrected_spot(state, lat, lng)
+        if state.landmark_estimates:
+            # Correcting the spot must not rename the place the customer mentioned.
+            place_name = state.landmark_estimates[-1]["name"]
     state.pin = {
         "lat": lat,
         "lng": lng,
@@ -1327,10 +1647,7 @@ async def process_selected_pin(
         # The customer placed this point themselves, so it is safe to learn from it.
         try:
             learned = await community.observe(state.learn_landmarks, lat, lng, 10.0, "customer_drag", _learner(state))
-            home = await community.save_home(
-                state.caller_hash, lat, lng, state.customer_phrase, state.customer_lang,
-            )
-            _record_learned(state, learned, home)
+            _record_learned(state, learned, None)
         except Exception as exc:
             logger.warning("Learning from dragged pin failed (%s)", type(exc).__name__)
 
@@ -1412,6 +1729,8 @@ async def process_selected_pin(
         "alternatives": [],
         "guide_pending": state.guide_pending,
         "learned": state.learned[learned_before:],
+        "landmark_estimate": moved_landmark,
+        "voice_guide": state.voice_guide is not None,
         "home_saved": state.home_pin is not None,
         "timings_ms": {"total": round((time.perf_counter() - started) * 1000, 1)},
         "actions": actions,

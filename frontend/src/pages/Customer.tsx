@@ -313,7 +313,9 @@ export default function CustomerPage() {
     setFlow('LISTENING');
     setInterimTranscript('');
 
-    const serverReady = modelStates?.[lang]?.stt?.state === 'ready' || config.stt === 'server';
+    const serverReady = modelStates
+      ? modelStates[lang]?.stt?.state === 'ready'
+      : lang === 'hi' && config.stt === 'server';
 
     // When using browser STT, start whisperStream separately for the live level ring
     if (!serverReady && !privateSpeech) {

@@ -40,11 +40,28 @@ No environment variables needed. The app starts and shows its main screen immedi
 
 - Warm neighbourhood gazetteer with phonetic matching, joint multi-landmark solve, live SSE updates; `/call` is now a split view (customer, driver map, trace) instead of a flip card. See `docs/PLAN_LIVE_LOCATE.md` and `scripts/bench_call.py`.
 
+### Unmapped landmarks (replaces the earlier voice guide and location links)
+
+- A named place the map does not have is marked immediately from the caller's live fix
+  (accuracy up to 500 m, stored with it), the door pin goes to the driver, and one question
+  is asked in hi/en/mr/ta: in front, left, right or behind. "Yes" keeps it, "no" removes it,
+  two unclear answers keep it. No SMS link and no on-screen side/distance card.
+
+- A customer's private door is created only on an explicit spoken or tapped request
+  (`wants_door_saved` in `backend/app/voice_answers.py`), never by confirming a pin,
+  dragging it or a driver arriving.
+
+### Landmark relation learning
+
+- Unmapped landmarks can be estimated from the caller's GPS plus `saamne`/`opposite`/`peeche`/`paas` relations. Nearby roads are used only to calculate the estimate; no OSM coordinate is copied into the community database.
+- Estimates carry uncertainty, can be retracted by that caller, and are shown separately from the private door pin. Trusted community landmarks are available through the call-scoped landmark endpoint.
+- The `/call` UI is one flipping phone (customer / driver), an AI-layer timeline and the map; this supersedes the split view and tabs described above.
+
 ## Test counts
 
 ```
-150 pytest tests passing (backend/tests/)
-12 vitest tests passing (frontend/src/__tests__/)
+233 pytest tests passing (backend/tests/)
+43 vitest tests passing (frontend/src/__tests__/)
 npm run build: clean (tsc + vite)
 ```
 

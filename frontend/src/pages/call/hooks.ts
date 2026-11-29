@@ -39,11 +39,11 @@ export function useReducedMotion(): boolean {
   return useMediaQuery('(prefers-reduced-motion: reduce)', false);
 }
 
-/** desktop > 1024 px, tablet 481–1024 px, mobile <= 480 px. Desktop when matchMedia is missing. */
+/** desktop >=1100 px, tablet 700–1099 px, phone <700 px. Desktop when matchMedia is missing. */
 export function useLayout(): Layout {
-  const hasMql = getMql('(min-width: 1025px)') !== null;
-  const desktop = useMediaQuery('(min-width: 1025px)', true);
-  const tablet = useMediaQuery('(min-width: 481px)', true);
+  const hasMql = getMql('(min-width: 1100px)') !== null;
+  const desktop = useMediaQuery('(min-width: 1100px)', true);
+  const tablet = useMediaQuery('(min-width: 700px)', true);
   if (!hasMql) return 'desktop';
   return desktop ? 'desktop' : tablet ? 'tablet' : 'mobile';
 }
@@ -58,6 +58,22 @@ export function classifyFix(acc: number | null | undefined): GpsQuality {
   return acc <= PRECISE_GPS_ACC_M ? 'precise' : 'approximate';
 }
 
+const STALE_FIX_MS = 30_000;
+
+/**
+ * Should a new phone fix replace the one we have? A vaguer reading of the same place
+ * is ignored; a sharper one, a real move, or an old current fix replaces it.
+ */
+export function isBetterFix(current: GPS | null, next: GPS, ageMs: number): boolean {
+  if (!current || ageMs > STALE_FIX_MS) return true;
+  const currentAcc = current.acc ?? Infinity;
+  const nextAcc = next.acc ?? Infinity;
+  if (nextAcc <= currentAcc) return true;
+  const north = (next.lat - current.lat) * 110_574;
+  const east = (next.lng - current.lng) * 111_320 * Math.cos((current.lat * Math.PI) / 180);
+  return Math.hypot(north, east) > currentAcc + nextAcc;
+}
+
 export interface GpsHandle {
   /** Latest usable fix (accuracy <= 1000 m) or null. Read in callbacks; never a dependency. */
   ref: MutableRefObject<GPS | null>;
@@ -69,6 +85,7 @@ export interface GpsHandle {
 export function useGps(): GpsHandle {
   const ref = useRef<GPS | null>(null);
   const [quality, setQuality] = useState<GpsQuality>('off');
+  const fixedAtRef = useRef(0);
   const waitersRef = useRef<Array<(g: GPS | null) => void>>([]);
 
   useEffect(() => {
@@ -76,7 +93,15 @@ export function useGps(): GpsHandle {
     const onFix = (pos: GeolocationPosition) => {
       const acc = pos.coords.accuracy;
       const q = classifyFix(acc);
-      ref.current = q === 'off' ? null : { lat: pos.coords.latitude, lng: pos.coords.longitude, acc };
+      const heading = Number.isFinite(pos.coords.heading) ? pos.coords.heading : null;
+      const next = q === 'off' ? null : {
+        lat: pos.coords.latitude, lng: pos.coords.longitude, acc,
+        ...(heading != null ? { heading_deg: heading } : {}),
+      };
+      if (!next && ref.current && Date.now() - fixedAtRef.current <= STALE_FIX_MS) return;
+      if (next && !isBetterFix(ref.current, next, Date.now() - fixedAtRef.current)) return;
+      ref.current = next;
+      fixedAtRef.current = Date.now();
       setQuality(prev => (prev === q ? prev : q));
       if (ref.current) {
         const waiters = waitersRef.current;

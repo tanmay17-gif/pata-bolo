@@ -13,12 +13,12 @@ import {
   type CallUtteranceRequest, type CallUtteranceResponse, type GPS, type GuideResponse,
 } from '../../api';
 import type { Lang } from '../../i18n/translations';
-import { speak } from '../../voice/tts';
+import { cancelTTS, speak, whenSpeechIdle } from '../../voice/tts';
 import { callReducer, createInitialState, type Action, type CallState } from './callReducer';
 import { deriveTimings, distanceM, etaMinutes, formatDigipin, confidencePercent } from './format';
 import { useGps, type GpsQuality } from './hooks';
 import { openCallEvents, pollCallState, type CallEventsHandle } from './realtime';
-import type { Candidate, ConstraintPoint, LivePin, Party } from './types';
+import type { Candidate, ConstraintPoint, LandmarkEstimate, LivePin, Party } from './types';
 
 export interface SubmitOptions {
   selectedPin?: GPS;
@@ -33,6 +33,13 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 
 const GPS_WAIT_AT_START_MS = 1500;
 const DEMO_SCENE_GAP_MS = 1500;
+
+// Resolver and DIGIPIN coordinates are India-only. Ignore an outside fix so
+// it cannot turn call startup or an utterance into a backend 400 response.
+function indiaFix(fix: GPS | null): GPS | null {
+  if (!fix) return null;
+  return fix.lat >= 2.5 && fix.lat <= 38.5 && fix.lng >= 63.5 && fix.lng <= 99.5 ? fix : null;
+}
 export const MAP_SELECTION_ACC_M = 15;
 export const NAMED_PLACE_ACC_M = 25;
 const CALLER_KEY = 'pataBoloCaller';
@@ -113,14 +120,17 @@ export function useCallSession(): CallSession {
 
   const announce = useCallback((text: string) => dispatch({ type: 'ANNOUNCE', text }), []);
 
+  const speakingRef = useRef(0);
+  const chosenLangRef = useRef<{ customer: Lang; driver: Lang }>({ customer: 'hi', driver: 'en' });
   const speakTo = useCallback((text: string, lang: Lang) => {
     if (!text) return;
+    speakingRef.current += 1;
     dispatch({ type: 'SET_SPEAKING', v: true });
-    // Some browsers never fire `end` for speechSynthesis; never leave the mic hidden.
-    let done = false;
-    const finish = () => { if (!done) { done = true; dispatch({ type: 'SET_SPEAKING', v: false }); } };
-    const guard = setTimeout(finish, Math.max(4000, text.length * 120));
-    speak(text, lang, () => { clearTimeout(guard); finish(); });
+    // The mic stays hidden until the last queued line has been spoken.
+    void speak(text, lang, () => {
+      speakingRef.current -= 1;
+      if (speakingRef.current === 0) dispatch({ type: 'SET_SPEAKING', v: false });
+    });
   }, []);
 
   // ── Call lifecycle ───────────────────────────────────────────────────────
@@ -131,7 +141,7 @@ export function useCallSession(): CallSession {
     const p = (async () => {
       const fix = waitGps ? await waitForFix(GPS_WAIT_AT_START_MS) : gpsRef.current;
       if (session.signal.aborted) throw new DOMException('aborted', 'AbortError');
-      const res = await api.createCall(customerLang, driverLang, fix, { signal: session.signal }, callerToken());
+      const res = await api.createCall(customerLang, driverLang, indiaFix(fix), { signal: session.signal }, callerToken());
       if (session.signal.aborted) throw new DOMException('aborted', 'AbortError');
       callIdRef.current = res.call_id;
       dispatch({ type: 'CALL_READY', id: res.call_id });
@@ -159,7 +169,7 @@ export function useCallSession(): CallSession {
     inFlightRef.current = null;
     callIdRef.current = null;
     callPromiseRef.current = null;
-    try { window.speechSynthesis?.cancel(); } catch { /* no TTS */ }
+    cancelTTS();
   }, []);
 
   useEffect(() => {
@@ -259,6 +269,19 @@ export function useCallSession(): CallSession {
     let asked = false;
 
     dispatch({ type: 'RESOLVED', trace: res.trace ?? [], timings: deriveTimings(res.timings_ms, res.trace, roundTripMs) });
+    if (speaker === 'customer') {
+      dispatch({ type: 'SET_ASKING_SIDE', v: Boolean(res.voice_guide) });
+      if (res.landmark_removed) dispatch({ type: 'SET_LANDMARK_ESTIMATES', items: [] });
+      if (res.landmark_estimate) {
+        dispatch({ type: 'SET_LANDMARK_ESTIMATES', items: [res.landmark_estimate as LandmarkEstimate] });
+      }
+      const callId = callIdRef.current;
+      if (callId) {
+        void api.callLandmarks(callId, { signal: sessionRef.current.signal })
+          .then(body => dispatch({ type: 'SET_COMMUNITY_LANDMARKS', items: body.landmarks }))
+          .catch(() => {});
+      }
+    }
     const learning = res.trace?.find(r => r.step === 'learning')?.data as { reason?: string } | undefined;
     const tooFar = learning?.reason === 'driver_not_at_pin';
     if (res.learned?.length || tooFar) {
@@ -463,7 +486,8 @@ export function useCallSession(): CallSession {
         speaker,
         text: t,
         lang,
-        gps: gpsRef.current,
+        gps: indiaFix(gpsRef.current),
+        ...(gpsRef.current?.heading_deg != null ? { heading_deg: gpsRef.current.heading_deg } : {}),
         selected_pin: opts.selectedPin ?? null,
         selected_name: opts.selectedName ?? null,
         ...(opts.selectedSource ? { selected_source: opts.selectedSource } : {}),
@@ -521,8 +545,11 @@ export function useCallSession(): CallSession {
   const reset = useCallback(() => {
     newSession();
     dispatch({ type: 'RESET' });
-    const s = stateRef.current;
-    void createCall(s.customerLang, s.driverLang, false).catch(() => {});
+    // The demo switches languages for its script; a new call goes back to the chosen ones.
+    const { customer, driver } = chosenLangRef.current;
+    dispatch({ type: 'SET_CUSTOMER_LANG', lang: customer });
+    dispatch({ type: 'SET_DRIVER_LANG', lang: driver });
+    void createCall(customer, driver, false).catch(() => {});
   }, [createCall, newSession]);
 
   const restartIfFresh = useCallback((customerLang: Lang, driverLang: Lang) => {
@@ -535,11 +562,13 @@ export function useCallSession(): CallSession {
   }, [createCall, newSession]);
 
   const setCustomerLang = useCallback((l: Lang) => {
+    chosenLangRef.current.customer = l;
     dispatch({ type: 'SET_CUSTOMER_LANG', lang: l });
     restartIfFresh(l, stateRef.current.driverLang);
   }, [restartIfFresh]);
 
   const setDriverLang = useCallback((l: Lang) => {
+    chosenLangRef.current.driver = l;
     dispatch({ type: 'SET_DRIVER_LANG', lang: l });
     restartIfFresh(stateRef.current.customerLang, l);
   }, [restartIfFresh]);
@@ -582,6 +611,7 @@ export function useCallSession(): CallSession {
 
     for (const scene of script.scenes) {
       await sleep(DEMO_SCENE_GAP_MS, signal);
+      await whenSpeechIdle(); // the next person waits until Pata Bolo has finished
       if (signal.aborted) return;
       const speaker = scene.speaker as Party;
       const speechLang = asLang(scene.lang, speaker === 'customer' ? customerLang : driverLang);

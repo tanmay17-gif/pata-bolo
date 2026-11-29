@@ -41,7 +41,14 @@ _PERSONAL = {
     "home", "house", "ghar", "flat", "gate", "room", "door", "floor", "building", "my", "mera", "meri",
     "mere", "apna", "घर", "गेट", "फ्लैट", "வீடு", "கேட்",
 }
-_SOURCE_WEIGHT = {"driver_arrival": 2.0, "customer_drag": 1.0, "customer_gps": 1.0}
+_SOURCE_WEIGHT = {
+    "driver_arrival": 2.0,
+    "customer_drag": 1.0,
+    "customer_gps": 1.0,
+    "customer_compass": 1.0,
+    "customer_relation": 0.8,
+    "customer_voice": 0.8,
+}
 
 
 def caller_hash(token: Optional[str]) -> Optional[str]:
@@ -213,6 +220,27 @@ async def observe(
     finally:
         await db.close()
     return learned
+
+
+async def retract(landmark_id: int, caller: str) -> bool:
+    """Remove one caller's report of a landmark and refresh its aggregate.
+
+    A correction must never erase another caller's report.  If this was the last
+    report, ``_recompute`` removes the now-unobservable candidate landmark.
+    """
+    db = await _connect()
+    try:
+        cursor = await db.execute(
+            "DELETE FROM landmark_obs WHERE landmark_id=? AND caller_hash=?",
+            (landmark_id, caller),
+        )
+        changed = bool(cursor.rowcount)
+        if changed:
+            await _recompute(db, landmark_id)
+        await db.commit()
+        return changed
+    finally:
+        await db.close()
 
 
 async def get_home(caller: Optional[str]) -> Optional[dict[str, Any]]:
