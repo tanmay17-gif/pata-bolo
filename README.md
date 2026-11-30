@@ -8,12 +8,22 @@
 
 ## Quick start (evaluators)
 
+Start Docker first (on Windows and macOS, open Docker Desktop and wait for **Engine running**), then:
+
 ```bash
-git clone <repo-url> pata-bolo
+git clone https://github.com/tanmay17-gif/pata-bolo.git
 cd pata-bolo
 docker compose up --build
-# → http://localhost:8000
+# → http://localhost:8000   (call screen: http://localhost:8000/call)
 ```
+
+### If it does not start
+
+| You see | Cause | Fix |
+|---|---|---|
+| `500 Internal Server Error ... dockerDesktopLinuxEngine/_ping`, or `cannot connect to the Docker daemon` | Docker's engine is not running properly; this happens before the project is read | Quit and reopen Docker Desktop and wait for **Engine running**. On Windows, run `wsl --update`, then `wsl --shutdown`, reopen Docker Desktop and check with `docker info` |
+| `port is already allocated` | Something else is using port 8000 | Stop that program, then run the command again |
+| A long pause during the first build | Voice models are downloading | Wait. To skip them, put `PRELOAD_MODELS=0` in a `.env` file (the app then uses browser speech) |
 
 **No environment variables needed.** The app starts and shows its main screen immediately. For live OpenStreetMap requests, set `CONTACT_EMAIL` and `PUBLIC_URL` so upstream services can identify and contact the client.
 

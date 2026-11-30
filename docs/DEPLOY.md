@@ -5,7 +5,7 @@
 ## Quick start (evaluator)
 
 ```bash
-git clone <repo-url> pata-bolo
+git clone https://github.com/tanmay17-gif/pata-bolo.git
 cd pata-bolo
 docker compose up --build
 # → http://localhost:8000
