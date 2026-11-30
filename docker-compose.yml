@@ -60,7 +60,7 @@ services:
     profiles: [prod]
     command: tunnel --no-autoupdate run
     environment:
-      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN:-}
     depends_on:
       app:
         condition: service_healthy
