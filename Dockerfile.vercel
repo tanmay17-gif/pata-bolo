@@ -1,0 +1,34 @@
+# Live demo on Vercel only. Judges use `Dockerfile` through docker compose.
+# Light build: no speech models are baked in, so the browser's speech is used.
+
+FROM node:20-slim AS frontend-build
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/package-lock.json* ./
+ENV npm_config_fetch_retries=8 npm_config_fetch_retry_maxtimeout=120000
+RUN npm ci --legacy-peer-deps
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.12-slim AS runtime
+WORKDIR /app
+ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
+
+COPY backend/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY backend/ ./backend/
+COPY --from=frontend-build /app/frontend/dist ./static
+COPY docs/ ./docs/
+COPY scripts/ ./scripts/
+
+# Containers are temporary: keep everything writable under /tmp
+ENV STT_PROVIDER=browser \
+    TTS_PROVIDER=browser \
+    DISABLE_MODEL_DOWNLOAD=1 \
+    DB_PATH=/tmp/pata/patabolo.db \
+    TTS_CACHE_DIR=/tmp/pata/tts_cache \
+    RUNTIME_MODELS_DIR=/tmp/pata/models \
+    BAKED_MODELS_DIR=/opt/models
+
+# Vercel sends traffic to port 80 unless the project sets PORT
+CMD ["sh", "-c", "exec uvicorn backend.app.main:app --host 0.0.0.0 --port ${PORT:-80} --workers 1 --proxy-headers"]
