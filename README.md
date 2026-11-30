@@ -19,6 +19,12 @@ docker compose up --build
 
 ### If it does not start
 
+**First, make sure the Docker engine is running.** Open Docker Desktop (on Linux, start the Docker service), then run this. It must show a **Server** section without errors:
+
+```bash
+docker info
+```
+
 | You see | Cause | Fix |
 |---|---|---|
 | `500 Internal Server Error ... dockerDesktopLinuxEngine/_ping`, or `cannot connect to the Docker daemon` | Docker's engine is not running properly; this happens before the project is read | Quit and reopen Docker Desktop and wait for **Engine running**. On Windows, run `wsl --update`, then `wsl --shutdown`, reopen Docker Desktop and check with `docker info` |
