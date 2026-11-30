@@ -3,6 +3,7 @@ FROM node:20-slim AS frontend-build
 WORKDIR /app/frontend
 
 COPY frontend/package.json frontend/package-lock.json* ./
+ENV npm_config_fetch_retries=8 npm_config_fetch_retry_maxtimeout=120000
 RUN if [ -f package-lock.json ]; then npm ci --legacy-peer-deps; else npm install --legacy-peer-deps; fi
 
 COPY frontend/ ./
@@ -11,11 +12,14 @@ RUN npm run build
 # ── Stage 2: Download models (cached layer, before app code) ───────────────
 FROM python:3.12-slim AS models-download
 WORKDIR /opt/models-build
+# Slow or flaky networks: wait longer and retry before failing the build
+ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
 
 ARG PRELOAD_MODELS=1
 ARG MODEL_MIRROR_URL=
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN printf 'Acquire::Retries "8";\nAcquire::http::Timeout "60";\n' > /etc/apt/apt.conf.d/80-retries \
+    && apt-get update && apt-get install -y --no-install-recommends \
     curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
@@ -45,10 +49,12 @@ RUN --mount=type=cache,target=/root/.cache/huggingface \
 # ── Stage 3: Python runtime ─────────────────────────────────────────────────
 FROM python:3.12-slim AS runtime
 WORKDIR /app
+ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
 
 RUN groupadd -r appuser && useradd -r -g appuser appuser
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN printf 'Acquire::Retries "8";\nAcquire::http::Timeout "60";\n' > /etc/apt/apt.conf.d/80-retries \
+    && apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     curl \
     && rm -rf /var/lib/apt/lists/*
